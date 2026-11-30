@@ -181,6 +181,28 @@
         </div>
       </div>
 
+      <!-- KHUNG GỢI Ý KÈO VẮNG 1–2H TỚI (ƯU TIÊN HIGHLANDS + Ổ CẮM + QUY MÔ) -->
+      <div id="smartQuietWidget" class="bg-gradient-to-br from-emerald-50 via-white to-amber-50/70 rounded-2xl p-3.5 border-2 border-emerald-300/80 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base">🎯</span>
+            <div>
+              <h2 class="text-xs font-extrabold text-emerald-950 leading-tight">Kèo Vắng 1–2h Tới (Có Chỗ &amp; Ổ Cắm)</h2>
+              <p id="smartQuietSubtitle" class="text-[10px] font-semibold text-emerald-800/85">Tự động ưu tiên Highlands • Dự báo từ giờ mở app</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btnToggleSmartSort" onclick="toggleSmartQuietSort()" class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg border transition-all bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-100" title="Bật/tắt xếp toàn bộ danh sách theo độ vắng 1-2h tới + Highlands">
+              ⚡ Xếp kèo thơm
+            </button>
+            <button type="button" id="btnCollapseSmartWidget" onclick="toggleSmartQuietCollapse()" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-white/80 text-hl-brown border border-hl-brown/15 hover:bg-hl-sand">
+              Thu gọn
+            </button>
+          </div>
+        </div>
+        <div id="smartQuietList" class="space-y-2"></div>
+      </div>
+
       <!-- Bộ lọc ổ cắm, quy mô, giờ -->
       <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm space-y-2.5">
         <div class="flex flex-wrap items-center gap-1.5">
@@ -508,21 +530,52 @@
     </div>
   </div>
 
-  <!-- MODAL: DÁN ĐÈ TỌA ĐỘ THÔNG MINH (SO SÁNH BASELINE & CHỐNG LƯU NHẦM GPS) -->
+  <!-- MODAL: DÁN ĐÈ TỌA ĐỘ THÔNG MINH + MAP LIVE TRỰC TIẾP (HỖ TRỢ MỌI QUÁN) -->
   <div id="overwriteCoordsModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-    <div class="bg-white w-full max-w-lg rounded-3xl animate-slide-up p-5 space-y-3.5 shadow-xl border border-hl-brown/15 max-h-[92vh] overflow-y-auto">
+    <div class="bg-white w-full max-w-lg rounded-3xl animate-slide-up p-5 space-y-3 shadow-xl border border-hl-brown/15 max-h-[94vh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2">
         <div>
-          <h3 class="text-base font-extrabold text-hl-brown">📍 Dán đè tọa độ thông minh</h3>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h3 class="text-base font-extrabold text-hl-brown">📍 Dán đè tọa độ &amp; Map Live</h3>
+            <span id="owStoreKindBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown"></span>
+          </div>
           <p id="owStoreTitle" class="text-xs font-bold text-hl-red mt-0.5"></p>
           <p id="owStoreAddr" class="text-[11px] text-hl-brown/75 mt-0.5"></p>
         </div>
         <button type="button" onclick="closeModal('overwriteCoordsModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown shrink-0">✕</button>
       </div>
 
+      <!-- Thao tác nhanh 1 chạm: Mở quán trên Google Maps & Dán từ Clipboard -->
+      <div class="grid grid-cols-2 gap-2">
+        <a id="owOpenGmapsBtn" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-xs text-center">
+          <span>🗺️ Mở quán trên Maps</span>
+        </a>
+        <button type="button" onclick="pasteIntoOverwriteModal(true)" class="bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-xs">
+          <span>📋 Dán &amp; Lưu 1 chạm</span>
+        </button>
+      </div>
+
+      <!-- Bản đồ Map Live nhúng trực tiếp của chính quán này -->
+      <div class="rounded-2xl overflow-hidden border border-hl-brown/15 bg-hl-cream">
+        <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-hl-sand/70 border-b border-hl-brown/10 text-[11px]">
+          <span id="owLiveMapLabel" class="font-bold text-hl-brown truncate">🗺️ Map Live vị trí đang lưu</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="owMapTypeRoadBtn" onclick="setOverwriteMapType('m')" class="px-2 py-0.5 rounded font-bold bg-hl-brown text-white">Bản đồ</button>
+            <button type="button" id="owMapTypeSatBtn" onclick="setOverwriteMapType('k')" class="px-2 py-0.5 rounded font-bold text-hl-brown hover:bg-hl-brown/10">Vệ tinh</button>
+          </div>
+        </div>
+        <div class="relative w-full h-44 bg-slate-100">
+          <iframe id="owLiveMapFrame" title="Map Live quán cà phê" loading="lazy" referrerpolicy="no-referrer-when-downgrade" class="w-full h-full border-0"></iframe>
+        </div>
+        <div class="px-3 py-1.5 bg-white border-t border-hl-brown/10 flex items-center justify-between gap-2 text-[10px] text-hl-brown/75">
+          <span id="owLiveMapSubHint">Đang hiển thị ghim hiện tại trên bản đồ thực tế.</span>
+          <a id="owLiveMapExternalPin" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="font-bold text-sky-700 hover:underline shrink-0">Xem ghim này ↗</a>
+        </div>
+      </div>
+
       <div class="grid grid-cols-2 gap-2 text-[11px]">
         <div class="bg-hl-cream rounded-xl p-2.5 border border-hl-brown/10">
-          <p class="font-bold text-hl-brown/65 uppercase text-[10px]">Tọa độ gốc (Baseline)</p>
+          <p id="owBaselineLabel" class="font-bold text-hl-brown/65 uppercase text-[10px]">Tọa độ gốc (Baseline)</p>
           <p id="owBaselineCoords" class="font-mono font-bold text-hl-brown mt-0.5">--</p>
         </div>
         <div class="bg-hl-cream rounded-xl p-2.5 border border-hl-brown/10">
@@ -534,18 +587,18 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <label class="text-xs font-bold text-hl-brown">Dán link Google Maps hoặc tọa độ mới</label>
-          <button type="button" onclick="pasteIntoOverwriteModal()" class="text-[11px] font-bold bg-hl-sand hover:bg-hl-brown/15 text-hl-red px-2.5 py-1 rounded-lg border border-hl-brown/15">📋 Dán từ Clipboard</button>
+          <button type="button" onclick="pasteIntoOverwriteModal(false)" class="text-[11px] font-bold bg-hl-sand hover:bg-hl-brown/15 text-hl-red px-2.5 py-1 rounded-lg border border-hl-brown/15">📋 Dán để xem trước</button>
         </div>
-        <textarea id="owCoordsInput" rows="2" oninput="refreshOverwritePreview()" placeholder="Dán URL Google Maps đầy đủ (ưu tiên !3d...!4d... trước @lat,lng) hoặc 10.79, 106.64..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red"></textarea>
+        <textarea id="owCoordsInput" rows="2" oninput="refreshOverwritePreview()" placeholder="Dán URL Google Maps đầy đủ (ưu tiên !3d...!4d... trước @lat,lng) hoặc 10.7937, 106.6095..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red"></textarea>
       </div>
 
       <div id="owPreviewBox" class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-950 space-y-1">
-        <p id="owPreviewStatus" class="font-semibold">Nhập hoặc dán link Google Maps để xem trước độ lệch so với tọa độ gốc.</p>
+        <p id="owPreviewStatus" class="font-semibold">Bấm "Mở quán trên Maps" → chạm đúng ghim quán → copy link → quay lại bấm "Dán &amp; Lưu 1 chạm".</p>
         <p id="owPreviewDelta" class="text-[11px] opacity-90"></p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 pt-1">
-        <button type="button" id="btnRestoreBaselineModal" onclick="restoreBaselineCoordsForModal()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3 px-3 rounded-2xl border border-hl-brown/15">↺ Khôi phục tọa độ gốc</button>
+      <div class="flex flex-wrap items-center gap-2 pt-0.5">
+        <button type="button" id="btnRestoreBaselineModal" onclick="restoreBaselineCoordsForModal()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3 px-3 rounded-2xl border border-hl-brown/15">↺ Khôi phục gốc</button>
         <button type="button" onclick="confirmOverwriteCoordsModal()" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3 px-4 rounded-2xl shadow-md">✓ Lưu tọa độ mới</button>
       </div>
     </div>
@@ -785,25 +838,26 @@
     </div>
   </div>
 
-  <!-- MODAL 2B: THÊM QUÁN MỚI -->
+  <!-- MODAL 2B: THÊM QUÁN MỚI (SIÊU GỌN + TỰ ĐỘNG BẮT LINK GOOGLE MAPS) -->
   <div id="addStoreModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
     <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto animate-slide-up p-5 space-y-4">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-extrabold text-hl-brown">Thêm quán mới nhanh</h3>
-          <p class="text-xs text-hl-brown/70">Tự tách 2–3 từ đầu làm ô thương hiệu & gợi ý quy mô</p>
+          <p class="text-xs text-hl-brown/70">Dán link Maps 1 chạm hoặc chỉ cần nhập Tên + Địa chỉ</p>
         </div>
         <button onclick="closeModal('addStoreModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
       </div>
 
       <form id="addStoreForm" onsubmit="saveCustomStore(event)" class="space-y-3">
-        <div class="bg-hl-cream rounded-2xl p-3 border border-hl-brown/15 space-y-2">
+        <!-- BƯỚC 1: DÁN LINK GOOGLE MAPS (TỰ ĐIỀN TÊN + TỌA ĐỘ CHUẨN) -->
+        <div class="bg-sky-50/90 rounded-2xl p-3 border border-sky-200 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-bold text-hl-brown">🔗 Dán link / tọa độ / thông tin từ Google Maps</label>
-            <button type="button" onclick="pasteFromClipboardAndParse()" class="text-[11px] font-bold bg-white hover:bg-hl-sand text-hl-red px-2.5 py-1 rounded-lg border border-hl-brown/15">📋 Dán & Phân tích</button>
+            <label class="text-xs font-extrabold text-sky-950">🔗 Dán link Google Maps (Tự điền tên &amp; tọa độ)</label>
+            <button type="button" onclick="pasteFromClipboardAndParse()" class="text-[11px] font-extrabold bg-sky-600 hover:bg-sky-700 text-white px-2.5 py-1 rounded-lg shadow-xs active:scale-95 transition-transform">📋 Dán 1 chạm</button>
           </div>
-          <textarea id="gmapsSmartInput" rows="2" placeholder="Dán link Google Maps, tọa độ 10.77, 106.69..." class="w-full bg-white border border-hl-brown/20 rounded-xl px-3 py-2 text-xs text-hl-brown" oninput="handleSmartGoogleInput(this.value)"></textarea>
-          <p id="gmapsParseStatus" class="text-[11px] font-semibold text-hl-brown/70">Hỗ trợ link chứa tên quán, @lat,lng, ?q=lat,lng hoặc tọa độ trực tiếp.</p>
+          <textarea id="gmapsSmartInput" rows="2" placeholder="Dán link Google Maps (/place/..., /dir/..., @lat,lng) hoặc bỏ trống nếu nhập tay..." class="w-full bg-white border border-sky-200 rounded-xl px-3 py-2 text-xs text-hl-brown focus:outline-none focus:ring-2 focus:ring-sky-500" oninput="handleSmartGoogleInput(this.value)"></textarea>
+          <p id="gmapsParseStatus" class="text-[11px] font-semibold text-sky-900/80">Nếu chưa có link Maps, cứ nhập Tên &amp; Địa chỉ bên dưới — app sẽ tự định vị sau khi lưu.</p>
         </div>
 
         <div>
@@ -811,79 +865,13 @@
             <label class="text-xs font-bold text-hl-brown">Tên quán *</label>
             <span id="newStoreBrandPreview" class="text-[11px] font-bold px-2 py-0.5 rounded bg-hl-sand text-hl-brown">Ô thương hiệu: —</span>
           </div>
-          <input type="text" id="newStoreName" required placeholder="Ví dụ: The Coffee House 123 Nguyễn Trãi..." oninput="updateNewStoreBrandPreview(); runSmartSizeInference(); checkAddStoreDuplicateLive()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-sm font-medium text-hl-brown">
+          <input type="text" id="newStoreName" required placeholder="Ví dụ: Highlands Coffee 123 Nguyễn Trãi..." oninput="updateNewStoreBrandPreview(); runSmartSizeInference(); checkAddStoreDuplicateLive()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown">
           <div id="newStoreDuplicateAlert" class="hidden mt-1.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-hl-red font-semibold"></div>
         </div>
 
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Khu vực hiển thị</label>
-            <input type="text" id="newStoreArea" value="Khu Tên Lửa" oninput="runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Quận / Huyện</label>
-            <input type="text" id="newStoreDistrict" value="Bình Tân" oninput="runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-          </div>
-        </div>
-
         <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Địa chỉ quán *</label>
-          <input type="text" id="newStoreAddress" required placeholder="Ví dụ: 123 Nguyễn Trãi, Lầu 2, Quận 5" oninput="runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-medium text-hl-brown">
-        </div>
-
-        <div class="bg-amber-50/90 rounded-xl p-2.5 border border-amber-200 flex items-start justify-between gap-2">
-          <div class="space-y-0.5">
-            <p class="text-[11px] font-extrabold text-amber-950">🧠 Gợi ý quy mô tự động (~70%–75% độ tin cậy)</p>
-            <p id="sizeInferenceReason" class="text-[11px] text-amber-900/85 leading-snug"></p>
-          </div>
-          <button type="button" onclick="runSmartSizeInference(true)" class="text-[11px] font-bold bg-white hover:bg-amber-100 text-amber-950 px-2 py-1 rounded-lg border border-amber-300 shrink-0">Tính lại</button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Quy mô quán</label>
-            <select id="newStoreSizeCategory" onchange="handleManualSizeChange()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-              <option value="large">🏢 Lớn</option>
-              <option value="medium" selected>🏠 Vừa</option>
-              <option value="small">☕ Nhỏ</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Ước lượng sức chứa</label>
-            <input type="text" id="newStoreCapacityEst" value="~40-65 người" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Vĩ độ (Lat)</label>
-            <input type="number" step="any" id="newStoreLat" value="10.7769" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-medium text-hl-brown">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Kinh độ (Lng)</label>
-            <input type="number" step="any" id="newStoreLng" value="106.7009" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-medium text-hl-brown">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Loại hình</label>
-            <select id="newStoreType" onchange="runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-              <option value="Streetfront 2 tầng" selected>Streetfront 2 tầng</option>
-              <option value="Streetfront không gian lớn">Streetfront không gian lớn</option>
-              <option value="Streetfront mặt tiền">Streetfront mặt tiền</option>
-              <option value="Khu dân cư">Khu dân cư</option>
-              <option value="Trung tâm thương mại">Trung tâm thương mại</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Khung giờ hoạt động</label>
-            <select id="newStoreHoursPreset" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-              <option value="06:30 - 23:00|6.5|23.0" selected>06:30 - 23:00</option>
-              <option value="07:00 - 22:30|7.0|22.5">07:00 - 22:30</option>
-              <option value="08:00 - 22:00|8.0|22.0">08:00 - 22:00</option>
-            </select>
-          </div>
+          <label class="block text-xs font-bold text-hl-brown mb-1">Địa chỉ quán * <span class="font-normal text-hl-brown/65">(tự nhận diện Quận/Khu vực)</span></label>
+          <input type="text" id="newStoreAddress" required placeholder="Ví dụ: 123 Nguyễn Trãi, P. 2, Quận 5" oninput="autoDetectAreaDistrictFromAddress(this.value); runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-xs font-medium text-hl-brown">
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
@@ -896,13 +884,75 @@
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Ghi chú ổ cắm</label>
-            <input type="text" id="newStoreSocketNote" value="Ổ cắm dọc tường / bàn làm việc." oninput="runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs text-hl-brown">
+            <label class="block text-xs font-bold text-hl-brown mb-1">Quy mô quán</label>
+            <select id="newStoreSizeCategory" onchange="handleManualSizeChange()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
+              <option value="large">🏢 Lớn</option>
+              <option value="medium" selected>🏠 Vừa</option>
+              <option value="small">☕ Nhỏ</option>
+            </select>
           </div>
         </div>
 
+        <!-- TÙY CHỌN NÂNG CAO (THU GỌN MẶC ĐỊNH ĐỂ THÊM QUÁN SIÊU NHANH) -->
+        <details class="bg-hl-cream/80 rounded-xl border border-hl-brown/15 px-3 py-2">
+          <summary class="text-xs font-bold text-hl-brown cursor-pointer select-none">⚙️ Tùy chọn thêm (Khu vực, Tọa độ, Giờ mở cửa…)</summary>
+          <div class="pt-2.5 space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Khu vực hiển thị</label>
+                <input type="text" id="newStoreArea" value="Bình Tân" oninput="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Quận / Huyện</label>
+                <input type="text" id="newStoreDistrict" value="Bình Tân" oninput="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Loại hình</label>
+                <select id="newStoreType" onchange="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
+                  <option value="Streetfront 2 tầng" selected>Streetfront 2 tầng</option>
+                  <option value="Streetfront không gian lớn">Streetfront không gian lớn</option>
+                  <option value="Streetfront mặt tiền">Streetfront mặt tiền</option>
+                  <option value="Khu dân cư">Khu dân cư</option>
+                  <option value="Trung tâm thương mại">Trung tâm thương mại</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Giờ hoạt động</label>
+                <select id="newStoreHoursPreset" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
+                  <option value="06:30 - 23:00|6.5|23.0" selected>06:30 - 23:00</option>
+                  <option value="07:00 - 22:30|7.0|22.5">07:00 - 22:30</option>
+                  <option value="08:00 - 22:00|8.0|22.0">08:00 - 22:00</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Ước lượng sức chứa</label>
+                <input type="text" id="newStoreCapacityEst" value="~40-65 người" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs text-hl-brown">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Ghi chú ổ cắm</label>
+                <input type="text" id="newStoreSocketNote" value="Ổ cắm dọc tường / bàn làm việc." oninput="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs text-hl-brown">
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Vĩ độ (Lat - tự điền)</label>
+                <input type="number" step="any" id="newStoreLat" value="10.7769" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-mono text-hl-brown">
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-hl-brown mb-1">Kinh độ (Lng - tự điền)</label>
+                <input type="number" step="any" id="newStoreLng" value="106.7009" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-mono text-hl-brown">
+              </div>
+            </div>
+            <p id="sizeInferenceReason" class="text-[11px] text-amber-900/85 leading-snug"></p>
+          </div>
+        </details>
+
         <button type="submit" class="w-full bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">
-          Lưu quán & Tạo biểu đồ giờ
+          ✓ Lưu quán ngay
         </button>
       </form>
     </div>
@@ -1044,7 +1094,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(43).html [v43]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(45)_upgraded.html [v45]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -1667,6 +1717,7 @@
       LAST_BACKUP_PROMPT_MS: 'ct_last_backup_prompt_ms_v1',
       PINNED_STORES: 'ct_pinned_stores_v1',
       AREA_OVERRIDES: 'ct_store_areas_v1',
+      COORD_OVERRIDES: 'ct_store_coords_v1',
       CUSTOM_GROUPS: 'ct_custom_groups_v1'
     };
 
@@ -1699,6 +1750,8 @@
       simulatedHour: null,
       userLocation: null,
       sortByDistance: false,
+      smartQuietSort: false,
+      smartQuietCollapsed: false,
       deviceId: '',
       journal: [],           // Chỉ chứa mục còn hạn (now < expiresAtMs)
       archive30d: [],        // Lưu an toàn xuống ổ ngay khi quá hạn (now >= expiresAtMs)
@@ -1713,6 +1766,7 @@
       nameOverrides: {},
       brandOverrides: {},
       sizeOverrides: {},
+      coordOverrides: {},
       exitBackupReminder: true,
       activeModalStoreId: null,
       modalChartDayType: 'weekday',
@@ -2366,6 +2420,7 @@
       }
       delete state.nameOverrides[storeId]; delete state.brandOverrides[storeId]; delete state.socketOverrides[storeId]; delete state.sizeOverrides[storeId];
       delete state.areaOverrides[storeId]; safeSaveJSON(STORAGE_KEYS.AREA_OVERRIDES, state.areaOverrides);
+      if (state.coordOverrides && state.coordOverrides[storeId]) { delete state.coordOverrides[storeId]; safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides); }
       state.pinnedStoreIds = state.pinnedStoreIds.filter(id => id !== storeId); safeSaveJSON(STORAGE_KEYS.PINNED_STORES, state.pinnedStoreIds);
       safeSaveJSON(STORAGE_KEYS.NAME_OVERRIDES, state.nameOverrides);
       safeSaveJSON(STORAGE_KEYS.BRAND_OVERRIDES, state.brandOverrides);
@@ -2505,7 +2560,7 @@
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v43';
+    const APP_VERSION = 'v45';
     // Nhiều quán khác nhau mà trùng y hệt một tọa độ (>=3 quán) => gần như chắc chắn tọa độ gán sai (ví dụ cùng 9.1 km).
     function coordKey(s) { return s.lat.toFixed(4) + ',' + s.lng.toFixed(4); }
     function getCoordCounts() {
@@ -2614,17 +2669,116 @@
       };
     }
 
+    function decodeMapsUrlDeep(text) {
+      let t = String(text || '');
+      for (let i = 0; i < 3; i++) {
+        try {
+          const next = decodeURIComponent(t.replace(/%(?![0-9a-fA-F]{2})/g, '%25'));
+          if (next === t) break;
+          t = next;
+        } catch (e) { break; }
+      }
+      return t;
+    }
+
     function parseLatLngFromText(text) {
-      let t = String(text || ''); try { t = decodeURIComponent(t.replace(/%(?![0-9a-fA-F]{2})/g, '%25')); } catch (e) {}
+      const t = decodeMapsUrlDeep(text);
+      // Ưu tiên 1: Tọa độ ghim thực (!3d...!4d... hoặc !2d...!3d...) - lấy phần tử cuối cùng nếu là link chỉ đường nhiều chặng
+      const pin3dMatches = [...t.matchAll(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/g)];
+      if (pin3dMatches.length > 0) {
+        const last = pin3dMatches[pin3dMatches.length - 1];
+        const lat = parseFloat(last[1]), lng = parseFloat(last[2]);
+        if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, sourceType: 'pin3d' };
+      }
+      const pin2dMatches = [...t.matchAll(/!2d(-?\d{1,3}\.\d+)!3d(-?\d{1,2}\.\d+)/g)];
+      if (pin2dMatches.length > 0) {
+        const last = pin2dMatches[pin2dMatches.length - 1];
+        const lat = parseFloat(last[2]), lng = parseFloat(last[1]);
+        if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, sourceType: 'pin2d' };
+      }
+
+      // Ưu tiên 2: Link chỉ đường /maps/dir/<origin>/<destination>/@viewport -> BỎ QUA origin, chỉ lấy destination (hoặc @viewport nếu destination là tên quán)
+      const dirMatch = t.match(/\/maps\/dir\/([^?#]+)/i);
+      if (dirMatch) {
+        const segs = dirMatch[1].split('/').filter(Boolean);
+        // Tìm cặp tọa độ cuối cùng trong các segment (bỏ segment đầu tiên vì đó là điểm xuất phát/nhà riêng)
+        for (let i = segs.length - 1; i >= 1; i--) {
+          if (segs[i].startsWith('@')) continue;
+          const m = segs[i].match(/^(-?\d{1,2}\.\d{3,})\s*,\s*\+?(-?\d{1,3}\.\d{3,})$/);
+          if (m) {
+            const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+            if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, sourceType: 'dir_dest' };
+          }
+        }
+        // Nếu đích đến là chữ (VD: /dir/10.82,106.56/NOVA+COFFEE/@10.8268,106.565,16z), lấy tâm @viewport ở cuối URL
+        const atInDir = t.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+        if (atInDir) {
+          const lat = parseFloat(atInDir[1]), lng = parseFloat(atInDir[2]);
+          if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, sourceType: 'dir_viewport' };
+        }
+      }
+
+      // Ưu tiên 3: Tâm bản đồ @lat,lng hoặc query ?q= / ?destination= / cặp số thuần
       const pats = [
-        /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
         /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
-        /[?&](?:q|ll|query|destination|center)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
-        /(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/
+        /[?&](?:q|ll|query|destination|center|daddr|sll)=(-?\d{1,2}\.\d+)\s*,\s*\+?(-?\d{1,3}\.\d+)/,
+        /(-?\d{1,2}\.\d{3,})\s*,\s*\+?(-?\d{1,3}\.\d{3,})/
       ];
-      for (const p of pats) {
-        const m = t.match(p);
-        if (m) { const lat = parseFloat(m[1]), lng = parseFloat(m[2]); if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }; }
+      for (let i = 0; i < pats.length; i++) {
+        const m = t.match(pats[i]);
+        if (m) {
+          const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+          if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng, sourceType: 'coord' };
+        }
+      }
+      return null;
+    }
+
+    function extractPlaceNameFromAnyMapsUrl(text) {
+      const t = decodeMapsUrlDeep(text);
+      const placeM = t.match(/\/maps\/place\/([^\/@?]+)/i);
+      if (placeM) return placeM[1].replace(/\+/g, ' ').trim();
+      const dirM = t.match(/\/maps\/dir\/([^?#]+)/i);
+      if (dirM) {
+        const segs = dirM[1].split('/').filter(s => s && !s.startsWith('@') && !s.startsWith('data='));
+        if (segs.length >= 2) {
+          const dest = segs[segs.length - 1].replace(/\+/g, ' ').trim();
+          if (!/^-?\d+\.\d+\s*,\s*\+?-?\d+\.\d+$/.test(dest)) return dest;
+        }
+      }
+      return '';
+    }
+
+    function buildSmartMapsLiveUrl(store) {
+      const queryText = encodeURIComponent(`${store.name} ${store.address}`);
+      if (state.userLocation && typeof state.userLocation.lat === 'number') {
+        const origin = `${state.userLocation.lat},${state.userLocation.lng}`;
+        const dest = hasRealCoords(store) ? `${store.lat},${store.lng}` : queryText;
+        return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${dest}&travelmode=driving`;
+      }
+      if (hasRealCoords(store)) {
+        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.lat},${store.lng}`)}`;
+      }
+      return `https://www.google.com/maps/search/?api=1&query=${queryText}`;
+    }
+
+    function findEditableStoreById(storeId) {
+      if (!storeId) return null;
+      const custom = (state.customStores || []).find(x => x.id === storeId);
+      if (custom) return { store: custom, isDefault: false };
+      const defRaw = DEFAULT_STORES.find(x => x.id === storeId);
+      if (defRaw) {
+        const ov = state.coordOverrides && state.coordOverrides[storeId];
+        const hydrated = {
+          ...defRaw,
+          baselineLat: (ov && typeof ov.baselineLat === 'number') ? ov.baselineLat : defRaw.lat,
+          baselineLng: (ov && typeof ov.baselineLng === 'number') ? ov.baselineLng : defRaw.lng,
+          lat: (ov && typeof ov.lat === 'number') ? ov.lat : defRaw.lat,
+          lng: (ov && typeof ov.lng === 'number') ? ov.lng : defRaw.lng,
+          geoSource: (ov && ov.geoSource) ? ov.geoSource : 'default',
+          isDefault: true
+        };
+        return { store: hydrated, isDefault: true, defaultRaw: defRaw };
       }
       return null;
     }
@@ -2634,7 +2788,8 @@
       if (typeof st.baselineLat === 'number' && typeof st.baselineLng === 'number' && isFinite(st.baselineLat) && isFinite(st.baselineLng)) {
         return { lat: st.baselineLat, lng: st.baselineLng };
       }
-      if (hasRealCoords(st)) {
+      // Không bao giờ phong tọa độ tự động đoán từ OSM (geoSource === 'osm') làm tọa độ gốc (Baseline)
+      if (hasRealCoords(st) && st.geoSource !== 'osm') {
         st.baselineLat = st.lat;
         st.baselineLng = st.lng;
         return { lat: st.baselineLat, lng: st.baselineLng };
@@ -2642,9 +2797,25 @@
       return null;
     }
 
-    function checkSelfGpsBug(st, newCoords) {
+    function checkSelfGpsBug(st, newCoords, rawInput = '') {
       if (!state.userLocation || !newCoords) return { blocked: false };
       const distFromUserM = calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, newCoords.lat, newCoords.lng) * 1000;
+      const decoded = decodeMapsUrlDeep(rawInput);
+      const hasPinTag = /!3d-?\d+\.\d+!4d-?\d+\.\d+|!2d-?\d+\.\d+!3d-?\d+\.\d+/.test(decoded);
+      const hasAtViewport = /@-?\d+\.\d+,-?\d+\.\d+/.test(decoded);
+
+      if (!hasPinTag && hasAtViewport && distFromUserM < 120) {
+        const base = ensureStoreBaselineCoords(st);
+        const baseFar = !base || (calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, base.lat, base.lng) * 1000 > 250);
+        if (baseFar) {
+          return {
+            blocked: true,
+            distFromUserM: Math.round(distFromUserM),
+            message: `URL bạn dán chỉ mới chứa tâm màn hình (@lat,lng) trùng ngay vị trí GPS hiện tại của bạn (cách ${Math.round(distFromUserM)} m), chưa có tọa độ ghim quán (!3d...!4d...). Hãy chạm vào ghim đỏ của quán trên Google Maps rồi copy lại.`
+          };
+        }
+      }
+
       if (distFromUserM >= 80) return { blocked: false, distFromUserM };
       const base = ensureStoreBaselineCoords(st);
       if (base) {
@@ -2660,12 +2831,13 @@
       };
     }
 
-    function applyManualCoordsToStore(storeId, coords, sourceLabel = 'manual', bypassSelfGpsCheck = false) {
-      const st = (state.customStores || []).find(x => x.id === storeId);
-      if (!st || !coords) return false;
+    function applyManualCoordsToStore(storeId, coords, sourceLabel = 'manual', bypassSelfGpsCheck = false, rawInput = '') {
+      const found = findEditableStoreById(storeId);
+      if (!found || !coords) return false;
+      const st = found.store;
       ensureStoreBaselineCoords(st);
       if (!bypassSelfGpsCheck) {
-        const gpsCheck = checkSelfGpsBug(st, coords);
+        const gpsCheck = checkSelfGpsBug(st, coords, rawInput);
         if (gpsCheck.blocked) {
           opsLog('warn', 'LINK', 'Chặn lưu nhầm GPS người dùng (0.0km bug)', `quan=${st.name} distUser=${gpsCheck.distFromUserM}m`);
           showBanner('error', '🛑 Đã chặn tọa độ trùng vị trí GPS của bạn!', gpsCheck.message);
@@ -2673,37 +2845,123 @@
           return false;
         }
       }
-      st.lat = coords.lat;
-      st.lng = coords.lng;
-      st.geoSource = sourceLabel;
-      st.geoAddr = st.address;
-      delete st.coordSuspect;
-      delete st.geoTry;
-      safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+
+      if (found.isDefault) {
+        const defRaw = found.defaultRaw;
+        if (!state.coordOverrides || typeof state.coordOverrides !== 'object') state.coordOverrides = {};
+        state.coordOverrides[storeId] = {
+          lat: coords.lat,
+          lng: coords.lng,
+          baselineLat: defRaw.lat,
+          baselineLng: defRaw.lng,
+          geoSource: sourceLabel,
+          updatedAtMs: Date.now()
+        };
+        safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides);
+      } else {
+        st.lat = coords.lat;
+        st.lng = coords.lng;
+        st.geoSource = sourceLabel;
+        st.geoAddr = st.address;
+        delete st.coordSuspect;
+        delete st.geoTry;
+        safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+      }
+
+      if (roadCache && roadCache.map) {
+        delete roadCache.map[storeId];
+        if (roadCache.tried && typeof roadCache.tried.delete === 'function') roadCache.tried.delete(storeId);
+      }
       renderStoreList();
       updateGeoUi();
       return true;
     }
 
     let overwriteModalStoreId = null;
+    let overwriteMapType = 'm'; // 'm' = road map, 'k' = satellite
+    let overwriteActivePreviewCoords = null;
 
     function formatDeltaDistance(meters) {
       if (!Number.isFinite(meters)) return '';
       return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(2)} km`;
     }
 
+    function updateOverwriteLiveMap(lat, lng, labelText, subHintText) {
+      const frame = document.getElementById('owLiveMapFrame');
+      const labelEl = document.getElementById('owLiveMapLabel');
+      const subEl = document.getElementById('owLiveMapSubHint');
+      const extEl = document.getElementById('owLiveMapExternalPin');
+      if (labelEl && labelText) labelEl.textContent = labelText;
+      if (subEl && subHintText) subEl.textContent = subHintText;
+      if (typeof lat === 'number' && typeof lng === 'number' && isFinite(lat) && isFinite(lng)) {
+        overwriteActivePreviewCoords = { lat, lng };
+        const q = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+        if (frame) {
+          frame.src = `https://maps.google.com/maps?q=${encodeURIComponent(q)}&t=${overwriteMapType}&z=17&ie=UTF8&iwloc=&output=embed`;
+        }
+        if (extEl) {
+          extEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+        }
+      }
+    }
+
+    function setOverwriteMapType(mapType) {
+      overwriteMapType = mapType === 'k' ? 'k' : 'm';
+      const roadBtn = document.getElementById('owMapTypeRoadBtn');
+      const satBtn = document.getElementById('owMapTypeSatBtn');
+      if (roadBtn) roadBtn.className = `px-2 py-0.5 rounded font-bold ${overwriteMapType === 'm' ? 'bg-hl-brown text-white' : 'text-hl-brown hover:bg-hl-brown/10'}`;
+      if (satBtn) satBtn.className = `px-2 py-0.5 rounded font-bold ${overwriteMapType === 'k' ? 'bg-hl-brown text-white' : 'text-hl-brown hover:bg-hl-brown/10'}`;
+      if (overwriteActivePreviewCoords) {
+        updateOverwriteLiveMap(overwriteActivePreviewCoords.lat, overwriteActivePreviewCoords.lng);
+      }
+    }
+
     function openOverwriteCoordsModal(storeId) {
-      const st = (state.customStores || []).find(x => x.id === storeId);
-      if (!st) {
-        showToast('Quán mặc định đã có sẵn tọa độ.');
+      const found = findEditableStoreById(storeId);
+      if (!found) {
+        showToast('Không tìm thấy thông tin quán để chỉnh tọa độ.');
         return;
       }
+      const st = found.store;
       overwriteModalStoreId = st.id;
       const base = ensureStoreBaselineCoords(st);
-      document.getElementById('owStoreTitle').textContent = st.name;
+      const customName = (state.nameOverrides && state.nameOverrides[st.id]) || st.name;
+
+      document.getElementById('owStoreTitle').textContent = customName;
       document.getElementById('owStoreAddr').textContent = st.address;
-      document.getElementById('owBaselineCoords').textContent = base ? `${base.lat.toFixed(5)}, ${base.lng.toFixed(5)}` : 'Chưa có';
-      document.getElementById('owCurrentCoords').textContent = hasRealCoords(st) ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}` : 'Chưa có';
+      const kindBadge = document.getElementById('owStoreKindBadge');
+      if (kindBadge) {
+        kindBadge.textContent = found.isDefault ? 'Quán mặc định' : 'Quán tự thêm';
+        kindBadge.className = found.isDefault
+          ? 'text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-100 text-sky-900 border border-sky-200'
+          : 'text-[10px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown';
+      }
+
+      const baseLabel = document.getElementById('owBaselineLabel');
+      if (baseLabel) {
+        baseLabel.textContent = st.geoSource === 'osm' ? 'Tọa độ gốc (Chưa có — OSM tự đoán)' : 'Tọa độ gốc (Baseline)';
+      }
+      document.getElementById('owBaselineCoords').textContent = base ? `${base.lat.toFixed(5)}, ${base.lng.toFixed(5)}` : 'Chưa xác thực';
+      document.getElementById('owCurrentCoords').textContent = hasRealCoords(st)
+        ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}${st.geoSource === 'osm' ? ' (OSM)' : ''}`
+        : 'Chưa có';
+
+      const openMapsBtn = document.getElementById('owOpenGmapsBtn');
+      if (openMapsBtn) {
+        openMapsBtn.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(customName + ' ' + st.address)}`;
+      }
+
+      if (hasRealCoords(st)) {
+        updateOverwriteLiveMap(
+          st.lat,
+          st.lng,
+          `🗺️ Map Live vị trí đang lưu (${st.lat.toFixed(5)}, ${st.lng.toFixed(5)})`,
+          st.geoSource === 'osm'
+            ? '⚠️ Vị trí này do máy tự đoán (OSM), hãy kiểm tra trên bản đồ và dán link chuẩn nếu lệch.'
+            : 'Đang hiển thị ghim hiện tại trên bản đồ thực tế.'
+        );
+      }
+
       document.getElementById('owCoordsInput').value = '';
       const restoreBtn = document.getElementById('btnRestoreBaselineModal');
       if (restoreBtn) restoreBtn.disabled = !base;
@@ -2711,30 +2969,51 @@
       document.getElementById('overwriteCoordsModal').classList.remove('hidden');
     }
 
-    async function pasteIntoOverwriteModal() {
+    async function pasteIntoOverwriteModal(autoSave = false) {
       try {
         const text = await navigator.clipboard.readText();
-        if (text) {
-          document.getElementById('owCoordsInput').value = text;
-          refreshOverwritePreview();
+        if (!text || !text.trim()) {
+          showToast('Clipboard đang trống — hãy copy link trên Google Maps trước.');
+          return;
+        }
+        document.getElementById('owCoordsInput').value = text.trim();
+        refreshOverwritePreview();
+        if (autoSave) {
+          const diag = diagnoseMapsInput(text.trim());
+          if (diag.ok) {
+            confirmOverwriteCoordsModal();
+          } else {
+            showToast('Đã dán link nhưng chưa có tọa độ hợp lệ — xem hướng dẫn bên dưới.');
+          }
         }
       } catch (e) {
-        showToast('Hãy nhấn giữ vào ô nhập và chọn Dán.');
+        showToast('Trình duyệt chặn đọc Clipboard tự động — hãy nhấn giữ vào ô nhập và chọn Dán.');
       }
     }
 
     function refreshOverwritePreview() {
-      const st = (state.customStores || []).find(x => x.id === overwriteModalStoreId);
+      const found = findEditableStoreById(overwriteModalStoreId);
       const box = document.getElementById('owPreviewBox');
       const statusEl = document.getElementById('owPreviewStatus');
       const deltaEl = document.getElementById('owPreviewDelta');
-      if (!st || !box || !statusEl || !deltaEl) return;
+      if (!found || !box || !statusEl || !deltaEl) return;
+      const st = found.store;
 
       const raw = document.getElementById('owCoordsInput').value.trim();
       if (!raw) {
         box.className = 'bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-950 space-y-1';
-        statusEl.textContent = 'Nhập hoặc dán link Google Maps để xem trước độ lệch so với tọa độ gốc.';
+        statusEl.textContent = '1. Bấm "Mở quán trên Maps" → 2. Chạm đúng ghim quán & copy link → 3. Bấm "Dán & Lưu 1 chạm".';
         deltaEl.textContent = 'Ưu tiên trích xuất tọa độ ghim thực (!3d...!4d...) trước tọa độ tâm màn hình (@lat,lng).';
+        if (hasRealCoords(st)) {
+          updateOverwriteLiveMap(
+            st.lat,
+            st.lng,
+            `🗺️ Map Live vị trí đang lưu (${st.lat.toFixed(5)}, ${st.lng.toFixed(5)})`,
+            st.geoSource === 'osm'
+              ? '⚠️ Vị trí này do máy tự đoán (OSM), hãy đối chiếu bản đồ phía trên.'
+              : 'Đang hiển thị ghim hiện tại của quán trên bản đồ thực tế.'
+          );
+        }
         return;
       }
 
@@ -2746,7 +3025,15 @@
         return;
       }
 
-      const gpsCheck = checkSelfGpsBug(st, diag.coords);
+      // Cập nhật ngay bản đồ Map Live sang tọa độ mới để kiểm tra bằng mắt
+      updateOverwriteLiveMap(
+        diag.coords.lat,
+        diag.coords.lng,
+        `🆕 Xem trước vị trí mới (${diag.coords.lat.toFixed(5)}, ${diag.coords.lng.toFixed(5)})`,
+        'Kiểm tra ghim trên bản đồ phía trên có đúng mặt tiền quán chưa trước khi bấm Lưu.'
+      );
+
+      const gpsCheck = checkSelfGpsBug(st, diag.coords, raw);
       if (gpsCheck.blocked) {
         box.className = 'bg-red-50 border border-red-300 rounded-xl p-3 text-xs text-red-900 space-y-1';
         statusEl.textContent = '🛑 Cảnh báo lưu nhầm GPS của bạn!';
@@ -2755,14 +3042,15 @@
       }
 
       const base = ensureStoreBaselineCoords(st);
-      const hasPinTag = /!3d-?\d+\.\d+!4d-?\d+\.\d+/.test(decodeURIComponent(raw.replace(/%(?![0-9a-fA-F]{2})/g, '%25')));
+      const decoded = decodeMapsUrlDeep(raw);
+      const hasPinTag = /!3d-?\d+\.\d+!4d-?\d+\.\d+|!2d-?\d+\.\d+!3d-?\d+\.\d+/.test(decoded);
       const sourceNote = hasPinTag ? ' (tọa độ ghim !3d!4d chuẩn)' : ' (tọa độ @lat,lng)';
 
       if (base) {
         const diffM = calculateDistanceKm(base.lat, base.lng, diag.coords.lat, diag.coords.lng) * 1000;
         const hint = diffM <= 150
           ? `Tinh chỉnh ghim gần vị trí gốc (lệch ${formatDeltaDistance(diffM)}).`
-          : `Hiệu chỉnh vị trí lệch xa so với tọa độ gốc (lệch ${formatDeltaDistance(diffM)}).`;
+          : `Hiệu chỉnh vị trí mới lệch ${formatDeltaDistance(diffM)} so với tọa độ gốc.`;
         box.className = diffM > 500
           ? 'bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 space-y-1'
           : 'bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-950 space-y-1';
@@ -2771,13 +3059,14 @@
       } else {
         box.className = 'bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-950 space-y-1';
         statusEl.textContent = `✓ Tọa độ hợp lệ: ${diag.coords.lat.toFixed(5)}, ${diag.coords.lng.toFixed(5)}${sourceNote}`;
-        deltaEl.textContent = diag.warning || 'Sẽ lưu làm tọa độ gốc (baseline) cho quán này.';
+        deltaEl.textContent = diag.warning || 'Sẽ lưu làm tọa độ gốc (baseline) xác thực cho quán này.';
       }
     }
 
     function confirmOverwriteCoordsModal() {
-      const st = (state.customStores || []).find(x => x.id === overwriteModalStoreId);
-      if (!st) return;
+      const found = findEditableStoreById(overwriteModalStoreId);
+      if (!found) return;
+      const st = found.store;
       const raw = document.getElementById('owCoordsInput').value.trim();
       const diag = diagnoseMapsInput(raw);
       if (!diag.ok) {
@@ -2785,28 +3074,40 @@
         refreshOverwritePreview();
         return;
       }
-      const ok = applyManualCoordsToStore(st.id, diag.coords, 'manual', false);
+      const ok = applyManualCoordsToStore(st.id, diag.coords, 'manual', false, raw);
       if (!ok) return;
-      opsLog('info', 'LINK', 'Dán đè tọa độ thành công', `quan=${st.name} lat=${diag.coords.lat.toFixed(5)} lng=${diag.coords.lng.toFixed(5)}`);
+      opsLog('info', 'LINK', 'Dán đè tọa độ thành công', `quan=${st.name} macDinh=${found.isDefault} lat=${diag.coords.lat.toFixed(5)} lng=${diag.coords.lng.toFixed(5)}`);
       closeModal('overwriteCoordsModal');
       showToast(`Đã cập nhật vị trí (${diag.coords.lat.toFixed(4)}, ${diag.coords.lng.toFixed(4)})!`);
     }
 
     function restoreBaselineCoordsForModal() {
-      const st = (state.customStores || []).find(x => x.id === overwriteModalStoreId);
-      if (!st) return;
+      const found = findEditableStoreById(overwriteModalStoreId);
+      if (!found) return;
+      const st = found.store;
       const base = ensureStoreBaselineCoords(st);
       if (!base) {
         showToast('Quán này chưa có tọa độ gốc để khôi phục.');
         return;
       }
-      st.lat = base.lat;
-      st.lng = base.lng;
-      st.geoSource = 'manual';
-      st.geoAddr = st.address;
-      delete st.coordSuspect;
-      delete st.geoTry;
-      safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+      if (found.isDefault) {
+        if (state.coordOverrides && state.coordOverrides[st.id]) {
+          delete state.coordOverrides[st.id];
+          safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides);
+        }
+      } else {
+        st.lat = base.lat;
+        st.lng = base.lng;
+        st.geoSource = 'manual';
+        st.geoAddr = st.address;
+        delete st.coordSuspect;
+        delete st.geoTry;
+        safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+      }
+      if (roadCache && roadCache.map) {
+        delete roadCache.map[st.id];
+        if (roadCache.tried && typeof roadCache.tried.delete === 'function') roadCache.tried.delete(st.id);
+      }
       renderStoreList();
       updateGeoUi();
       closeModal('overwriteCoordsModal');
@@ -2939,7 +3240,7 @@
         if (out) out.innerHTML = '<span class="text-amber-900 font-semibold">⚠️ Chưa có dữ liệu. Hãy dán các URL Google Maps đầy đủ (mỗi link một dòng).</span>';
         return;
       }
-      const stores = state.customStores || [];
+      const stores = getAllBaseStores();
       let ok = 0;
       const invalidLines = [], noMatch = [], ambiguous = [], blockedGps = [], outOfAreaWarnings = [];
 
@@ -3111,7 +3412,29 @@
     }
 
     function getAllBaseStores() {
-      const visibleDefaults = DEFAULT_STORES.filter(s => !state.hiddenDefaultStoreIds.includes(s.id));
+      const visibleDefaults = DEFAULT_STORES
+        .filter(s => !state.hiddenDefaultStoreIds.includes(s.id))
+        .map(s => {
+          const ov = state.coordOverrides && state.coordOverrides[s.id];
+          if (ov && typeof ov.lat === 'number' && typeof ov.lng === 'number' && isFinite(ov.lat) && isFinite(ov.lng)) {
+            return {
+              ...s,
+              baselineLat: typeof ov.baselineLat === 'number' ? ov.baselineLat : s.lat,
+              baselineLng: typeof ov.baselineLng === 'number' ? ov.baselineLng : s.lng,
+              lat: ov.lat,
+              lng: ov.lng,
+              geoSource: ov.geoSource || 'manual',
+              geoAddr: s.address,
+              isCoordCustomized: true
+            };
+          }
+          return {
+            ...s,
+            baselineLat: s.lat,
+            baselineLng: s.lng,
+            geoSource: 'default'
+          };
+        });
       return [...(Array.isArray(state.customStores) ? state.customStores : []), ...visibleDefaults];
     }
 
@@ -3901,19 +4224,89 @@
       showToast('Đã khôi phục tên gốc!');
     }
 
+    function getCrowdAtHour(store, hourFloat, isWeekend) {
+      if (hourFloat < store.openHour || hourFloat >= store.closeHour) return null;
+      const hourlyArray = isWeekend ? store.crowdWeekend : store.crowdWeekday;
+      const idx = Math.max(0, Math.min(16, Math.floor(hourFloat) - 6));
+      return hourlyArray[idx] || 40;
+    }
+
     function evaluateStoreCrowd(store) {
       const now = new Date();
       const isWeekend = (now.getDay() === 0 || now.getDay() === 6);
       const checkHourFloat = state.simulatedHour !== null ? state.simulatedHour : (now.getHours() + now.getMinutes() / 60);
-      const checkHourInt = Math.floor(checkHourFloat);
       if (checkHourFloat < store.openHour || checkHourFloat >= store.closeHour) {
-        return { status: 'closed', label: 'Đã đóng cửa', percent: 0, badgeClass: 'bg-gray-200 text-gray-700', dotClass: 'bg-gray-500' };
+        return {
+          status: 'closed', label: 'Đã đóng cửa', percent: 0,
+          next1h: null, next2h: null, avgNext2h: 100, seatScore: -999,
+          forecastText: 'Quán đã đóng cửa', forecastTone: 'closed',
+          badgeClass: 'bg-gray-200 text-gray-700', dotClass: 'bg-gray-500'
+        };
       }
-      const hourlyArray = isWeekend ? store.crowdWeekend : store.crowdWeekday;
-      const percent = hourlyArray[Math.max(0, Math.min(16, checkHourInt - 6))] || 40;
-      if (percent <= 45) return { status: 'quiet', label: `Đang vắng (${percent}%)`, percent, badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200', dotClass: 'bg-emerald-500' };
-      if (percent <= 70) return { status: 'moderate', label: `Khách vừa (${percent}%)`, percent, badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200', dotClass: 'bg-amber-500' };
-      return { status: 'busy', label: `Đông khách (${percent}%)`, percent, badgeClass: 'bg-red-100 text-hl-red border border-red-200', dotClass: 'bg-hl-red' };
+      const percent = getCrowdAtHour(store, checkHourFloat, isWeekend) ?? 40;
+      const next1h = getCrowdAtHour(store, checkHourFloat + 1, isWeekend);
+      const next2h = getCrowdAtHour(store, checkHourFloat + 2, isWeekend);
+
+      const validFuture = [next1h, next2h].filter(v => typeof v === 'number');
+      const avgNext2h = validFuture.length ? Math.round(validFuture.reduce((a, b) => a + b, 0) / validFuture.length) : percent;
+      const peakNext2h = validFuture.length ? Math.max(...validFuture) : percent;
+
+      // Dự báo xu hướng 1-2h tới
+      let forecastText = '';
+      let forecastTone = 'stable'; // 'good' | 'warn_busy' | 'good_clearing' | 'closing' | 'stable'
+      if (next1h === null) {
+        forecastText = `Sắp đóng cửa (${store.hoursText.split('-')[1]?.trim() || '22h'})`;
+        forecastTone = 'closing';
+      } else if (percent <= 45 && peakNext2h > 65) {
+        forecastText = `⚠️ Sắp đông: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
+        forecastTone = 'warn_busy';
+      } else if (percent > 55 && avgNext2h <= 48) {
+        forecastText = `📉 Đang vãn khách: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
+        forecastTone = 'good_clearing';
+      } else if (avgNext2h <= 45) {
+        forecastText = `✅ Vắng ổn định 2h tới: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
+        forecastTone = 'good';
+      } else if (peakNext2h > 70) {
+        forecastText = `🔥 Cao điểm 2h tới: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
+        forecastTone = 'warn_busy';
+      } else {
+        forecastText = `1–2h tới: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
+        forecastTone = 'stable';
+      }
+
+      // Tính Điểm Săn Chỗ Ngồi (Seat Score) trong 1-2h tới: ưu tiên Vắng + Highlands + Nhiều ổ cắm + Quy mô lớn
+      const isHighlands = store.brandKey === 'highlands' || normalizeVietnamese(store.name).includes('highlands');
+      const quietBonus = Math.max(0, 100 - avgNext2h); // 0..100
+      const nowQuietBonus = Math.max(0, 100 - percent) * 0.35;
+      const brandBonus = isHighlands ? 22 : 0;
+      const socketBonus = store.socketLevel === 'high' ? 14 : (store.socketLevel === 'medium' ? 6 : -8);
+      const sizeBonus = store.sizeCategory === 'large' ? 10 : (store.sizeCategory === 'medium' ? 4 : -4);
+      const closingPenalty = next1h === null ? -35 : (next2h === null ? -12 : 0);
+      const distPenalty = (typeof store.distanceKm === 'number' && isFinite(store.distanceKm)) ? Math.min(18, store.distanceKm * 2.2) : 0;
+      const seatScore = Math.round(quietBonus + nowQuietBonus + brandBonus + socketBonus + sizeBonus + closingPenalty - distPenalty);
+
+      if (percent <= 45) {
+        return {
+          status: 'quiet', label: `Đang vắng (${percent}%)`, percent,
+          next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
+          forecastText, forecastTone,
+          badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200', dotClass: 'bg-emerald-500'
+        };
+      }
+      if (percent <= 70) {
+        return {
+          status: 'moderate', label: `Khách vừa (${percent}%)`, percent,
+          next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
+          forecastText, forecastTone,
+          badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200', dotClass: 'bg-amber-500'
+        };
+      }
+      return {
+        status: 'busy', label: `Đông khách (${percent}%)`, percent,
+        next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
+        forecastText, forecastTone,
+        badgeClass: 'bg-red-100 text-hl-red border border-red-200', dotClass: 'bg-hl-red'
+      };
     }
 
     function getSocketBadgeInfo(level) {
@@ -4050,6 +4443,84 @@
 
     function resetStorePage() { state.currentStorePage = 1; }
 
+    function toggleSmartQuietSort() {
+      resetStorePage();
+      state.smartQuietSort = !state.smartQuietSort;
+      const btn = document.getElementById('btnToggleSmartSort');
+      if (btn) {
+        btn.className = state.smartQuietSort
+          ? 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg border transition-all bg-emerald-600 text-white border-emerald-700 shadow-xs'
+          : 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg border transition-all bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-100';
+        btn.textContent = state.smartQuietSort ? '✓ Đang xếp kèo thơm' : '⚡ Xếp kèo thơm';
+      }
+      renderStoreList();
+      showToast(state.smartQuietSort ? 'Đã xếp danh sách ưu tiên Highlands vắng 1–2h tới!' : 'Đã tắt xếp kèo thơm');
+    }
+
+    function toggleSmartQuietCollapse() {
+      state.smartQuietCollapsed = !state.smartQuietCollapsed;
+      const listEl = document.getElementById('smartQuietList');
+      const btn = document.getElementById('btnCollapseSmartWidget');
+      if (listEl) listEl.classList.toggle('hidden', state.smartQuietCollapsed);
+      if (btn) btn.textContent = state.smartQuietCollapsed ? 'Mở rộng' : 'Thu gọn';
+    }
+
+    function renderSmartQuietWidget(allEnrichedStores) {
+      const listEl = document.getElementById('smartQuietList');
+      const subEl = document.getElementById('smartQuietSubtitle');
+      if (!listEl) return;
+
+      const now = new Date();
+      const baseHour = state.simulatedHour !== null ? state.simulatedHour : (now.getHours() + now.getMinutes() / 60);
+      const h0 = Math.floor(baseHour);
+      const h1 = (h0 + 1) % 24;
+      const h2 = (h0 + 2) % 24;
+      if (subEl) {
+        subEl.textContent = `Khung ${String(h0).padStart(2, '0')}h → ${String(h2).padStart(2, '0')}h • Ưu tiên Highlands có chỗ & ổ cắm`;
+      }
+
+      const candidates = allEnrichedStores
+        .map(s => ({ ...s, crowdInfo: evaluateStoreCrowd(s) }))
+        .filter(s => s.crowdInfo.status !== 'closed' && s.crowdInfo.next1h !== null)
+        .sort((a, b) => b.crowdInfo.seatScore - a.crowdInfo.seatScore);
+
+      // Lấy top 3 kèo tốt nhất (ưu tiên ít nhất 2 quán Highlands nếu có quán Highlands mở cửa & vắng/vừa)
+      const hlTop = candidates.filter(s => s.crowdInfo.isHighlands && s.crowdInfo.avgNext2h <= 65).slice(0, 2);
+      const hlIds = new Set(hlTop.map(s => s.id));
+      const others = candidates.filter(s => !hlIds.has(s.id)).slice(0, 3 - hlTop.length);
+      const topPicks = [...hlTop, ...others].slice(0, 3);
+
+      if (!topPicks.length) {
+        listEl.innerHTML = `<p class="text-xs text-hl-brown/75 bg-white/80 rounded-xl p-2.5 border border-emerald-200">Hiện các quán đều đã đóng cửa hoặc chưa có khung giờ trống trong 1–2h tới.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = topPicks.map((s, idx) => {
+        const gmapsDirUrl = buildSmartMapsLiveUrl(s);
+        const distBadge = s.distanceKm !== null
+          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">📍 ${s.distanceIsRoad ? '' : '~'}${s.distanceKm.toFixed(1)}km</span>`
+          : '';
+        const socketIcon = s.socketLevel === 'high' ? '⚡ Nhiều ổ' : (s.socketLevel === 'medium' ? '🔌 Khá ổ' : '🪫 Ít ổ');
+        return `
+          <div class="bg-white/95 rounded-xl p-2.5 border ${s.crowdInfo.isHighlands ? 'border-hl-red/30' : 'border-emerald-200'} flex items-center justify-between gap-2 shadow-2xs">
+            <div class="min-w-0 flex-1 space-y-0.5 cursor-pointer" onclick="openStoreDetailModal('${s.id}')">
+              <div class="flex items-center gap-1 flex-wrap">
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded ${s.crowdInfo.isHighlands ? 'bg-hl-red text-white' : 'bg-emerald-700 text-white'}">#${idx + 1} ${s.crowdInfo.isHighlands ? 'Highlands' : escapeHTML(s.brand)}</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900">${s.crowdInfo.label} → 2h tới ~${s.crowdInfo.avgNext2h}%</span>
+                ${distBadge}
+                <span class="text-[10px] font-semibold text-hl-brown/75">${socketIcon}</span>
+              </div>
+              <p class="text-xs font-extrabold text-hl-brown truncate">${escapeHTML(s.name)}</p>
+              <p class="text-[10px] font-semibold text-emerald-800 truncate">${escapeHTML(s.crowdInfo.forecastText)}</p>
+            </div>
+            <a href="${gmapsDirUrl}" target="_blank" rel="noopener noreferrer" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold px-2.5 py-2 rounded-xl shadow-xs active:scale-95 transition-transform">
+              🗺️ Đi ngay
+            </a>
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderStoreList() {
       const container = document.getElementById('storeListContainer');
       const normalizedQuery = normalizeVietnamese(state.searchQuery);
@@ -4085,10 +4556,16 @@
       stores.forEach(s => { if (crowdCounts[s.crowdInfo.status] !== undefined) crowdCounts[s.crowdInfo.status]++; if (isPinned(s.id)) crowdCounts.pinned++; });
       renderCrowdStatusChips(crowdCounts);
 
+      // Cập nhật khung "Kèo Vắng 1–2h Tới" ngay đầu trang (luôn ưu tiên Highlands + vắng 1-2h tới + nhiều ổ cắm)
+      renderSmartQuietWidget(allEnriched);
+
       if (state.crowdFilter === 'pinned') stores = stores.filter(s => isPinned(s.id));
       else if (state.crowdFilter !== 'all') stores = stores.filter(s => s.crowdInfo.status === state.crowdFilter);
       stores.sort((a, b) => (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0));
-      if (state.sortByDistance && state.userLocation) {
+      if (state.smartQuietSort) {
+        stores.sort((a, b) => (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0) || ((b.crowdInfo.seatScore ?? -999) - (a.crowdInfo.seatScore ?? -999)));
+        if (state.userLocation) fetchRoadDistancesFor(stores.slice(0, 80));
+      } else if (state.sortByDistance && state.userLocation) {
         // Sau khi bấm "Tìm": sắp xếp thuần theo khoảng cách (gần -> xa), áp dụng cho mọi nhóm/thương hiệu/nhóm tự tạo đang chọn.
         stores.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
         fetchRoadDistancesFor(stores.slice(0, 80));
@@ -4117,16 +4594,21 @@
       container.innerHTML = pageStores.map(store => {
         const socketBadge = getSocketBadgeInfo(store.socketLevel);
         const visitCount = getStoreVisitCount(store.id);
-        const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.name + ' ' + store.address)}`;
+        const gmapsUrl = buildSmartMapsLiveUrl(store);
+        const fcToneClass = store.crowdInfo.forecastTone === 'warn_busy'
+          ? 'bg-red-50 text-hl-red border-red-200'
+          : (store.crowdInfo.forecastTone === 'good' || store.crowdInfo.forecastTone === 'good_clearing'
+            ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+            : 'bg-hl-cream text-hl-brown/80 border-hl-brown/15');
         return `
-          <article class="bg-white rounded-2xl p-4 border ${isPinned(store.id) ? 'border-yellow-400 ring-1 ring-yellow-300' : 'border-hl-brown/10'} shadow-sm space-y-3 transition-all">
+          <article class="bg-white rounded-2xl p-4 border ${isPinned(store.id) ? 'border-yellow-400 ring-1 ring-yellow-300' : (store.crowdInfo.isHighlands && store.crowdInfo.avgNext2h <= 50 && store.crowdInfo.status !== 'closed' ? 'border-emerald-300' : 'border-hl-brown/10')} shadow-sm space-y-3 transition-all">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-brown/10 text-hl-brown">${escapeHTML(store.brand)}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.crowdInfo.isHighlands ? 'bg-hl-red text-white' : 'bg-hl-brown/10 text-hl-brown'}">${escapeHTML(store.brand)}</span>
                 <button type="button" onclick="openEditStoreAreaModal(event, '${store.id}')" title="Bấm để sửa khu vực hiển thị" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown hover:bg-hl-brown/15 border border-dashed border-hl-brown/25">${escapeHTML(store.area)} ✏️</button>${renderStoreGroupChips(store.brandKey)}
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.sizeBadgeClass}">${store.sizeLabel}</span>
                 ${(store.distanceKm === null && store.distanceUnknown && state.userLocation) ? `<span onclick="promptSetStoreCoords('${store.id}')" title="Tọa độ quán chưa có hoặc nghi sai (trùng nhiều quán) nên chưa tính được khoảng cách. Bấm để dán link Google Maps." class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer">📍 chưa có vị trí</span>` : ''}
-                ${store.distanceKm !== null ? `<span title="${store.distanceIsRoad ? 'Quãng đường đi thực tế' : 'Ước lượng (đường chim bay x 1.3), đang chờ quãng đường thực tế'}" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-red/10 text-hl-red">📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km</span>` : ''}
+                ${store.distanceKm !== null ? `<span onclick="openOverwriteCoordsModal('${store.id}')" title="${store.geoSource === 'osm' ? 'Tọa độ tự động đoán (OSM) — bấm để kiểm tra Map Live hoặc dán link chuẩn' : (store.distanceIsRoad ? 'Quãng đường đi thực tế (bấm để xem/sửa tọa độ)' : 'Ước lượng (đường chim bay x 1.3), bấm để xem/sửa tọa độ')}" class="text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${store.geoSource === 'osm' ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-hl-red/10 text-hl-red'}">📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km${store.geoSource === 'osm' ? ' (OSM)' : ''}</span>` : ''}
                 ${visitCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">✓ Đã đi ${visitCount}x</span>` : ''}
               </div>
               <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1.5 ${store.crowdInfo.badgeClass}">
@@ -4134,12 +4616,17 @@
                 ${store.crowdInfo.label}
               </span>
             </div>
+            ${store.crowdInfo.status !== 'closed' ? `<div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
+              <span>${escapeHTML(store.crowdInfo.forecastText)}</span>
+              ${(store.crowdInfo.avgNext2h <= 45 && store.socketLevel !== 'low') ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">🎯 Kèo ngon</span>` : ''}
+            </div>` : ''}
 
             <div class="space-y-1">
               <div class="flex items-start justify-between gap-2">
                 <h3 onclick="openStoreDetailModal('${store.id}')" class="text-[15px] font-extrabold text-hl-brown hover:text-hl-red leading-snug cursor-pointer flex-1">${escapeHTML(store.name)}</h3>
                 <div class="flex items-center gap-1 shrink-0">
                   <button type="button" onclick="togglePinStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors ${isPinned(store.id) ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15'}">${isPinned(store.id) ? '⭐ Đã ghim' : '☆ Ghim'}</button>
+                  <button type="button" onclick="openOverwriteCoordsModal('${store.id}')" title="Mở Map Live & dán tọa độ chuẩn của quán" class="text-[11px] font-bold px-2 py-1 rounded-lg ${store.isCoordCustomized ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-sky-100 text-sky-900 border border-sky-300'}">📍 Tọa độ</button>
                   <button type="button" onclick="openEditStoreSizeModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">📐 Quy mô</button>
                   <button type="button" onclick="openEditStoreNameModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">✏️ Edit</button>
                   <button type="button" onclick="deleteStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-red-50 text-hl-red border border-red-200">🗑️</button>
@@ -4194,14 +4681,14 @@
       document.getElementById('btnPinStoreModal').onclick = (e) => togglePinStore(e, store.id);
       const btnCoords = document.getElementById('btnEditCoordsModal');
       if (btnCoords) {
-        btnCoords.classList.toggle('hidden', !store.isCustom);
+        btnCoords.classList.remove('hidden');
         btnCoords.onclick = (e) => { closeModal('detailModal'); openOverwriteCoordsModal(store.id); };
       }
       document.getElementById('btnEditNameModal').onclick = (e) => openEditStoreNameModal(e, store.id);
       document.getElementById('btnDeleteStoreModal').onclick = (e) => deleteStore(e, store.id);
       document.getElementById('btnAddToGroupModal').onclick = () => { closeModal('detailModal'); openGroupTransferModal({ brandKeys: [store.brandKey], label: `Nhóm "${store.brand}" (chứa ${store.name})`, sourceType: 'store', sourceGroupId: null, mode: 'copy' }); };
       document.getElementById('btnEditSizeModal').onclick = (e) => openEditStoreSizeModal(e, store.id);
-      document.getElementById('modalGmapsLink').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.name + ' ' + store.address)}`;
+      document.getElementById('modalGmapsLink').href = buildSmartMapsLiveUrl(store);
       document.getElementById('modalBtnCheckin').onclick = () => { closeModal('detailModal'); openCheckinForStore(store.id); };
       document.getElementById('btnEditSocketModal').onclick = () => { closeModal('detailModal'); openSocketEditModal(store.id); };
       renderModalCrowdChart();
@@ -4492,6 +4979,7 @@
         sizeOverrides: state.sizeOverrides,
         pinnedStoreIds: state.pinnedStoreIds,
         areaOverrides: state.areaOverrides,
+        coordOverrides: state.coordOverrides,
         customGroups: state.customGroups
       };
     }
@@ -4604,9 +5092,11 @@
             state.sizeOverrides = parsed.sizeOverrides || {};
             state.pinnedStoreIds = Array.isArray(parsed.pinnedStoreIds) ? parsed.pinnedStoreIds : [];
             state.areaOverrides = (parsed.areaOverrides && typeof parsed.areaOverrides === 'object') ? parsed.areaOverrides : {};
+            state.coordOverrides = (parsed.coordOverrides && typeof parsed.coordOverrides === 'object') ? parsed.coordOverrides : {};
             state.customGroups = normalizeGroupList(parsed.customGroups).filter(g => !state.deletedIds[g.id]);
             migrateLegacyGroups();
             safeSaveJSON(STORAGE_KEYS.AREA_OVERRIDES, state.areaOverrides);
+            safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides);
             saveCustomGroups();
           } else {
             // Gộp danh sách deletedIds
@@ -4638,9 +5128,11 @@
             state.sizeOverrides = Object.assign({}, state.sizeOverrides, parsed.sizeOverrides || {});
             state.pinnedStoreIds = Array.from(new Set([...state.pinnedStoreIds, ...(Array.isArray(parsed.pinnedStoreIds) ? parsed.pinnedStoreIds : [])]));
             state.areaOverrides = Object.assign({}, state.areaOverrides, (parsed.areaOverrides && typeof parsed.areaOverrides === 'object') ? parsed.areaOverrides : {});
+            state.coordOverrides = Object.assign({}, state.coordOverrides, (parsed.coordOverrides && typeof parsed.coordOverrides === 'object') ? parsed.coordOverrides : {});
             state.customGroups = mergeCustomGroupLists(state.customGroups, parsed.customGroups, state.deletedIds);
             migrateLegacyGroups();
             safeSaveJSON(STORAGE_KEYS.AREA_OVERRIDES, state.areaOverrides);
+            safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides);
             saveCustomGroups();
           }
 
@@ -4822,10 +5314,46 @@
       return { weekday: [22,50,78,70,50,45,65,60,40,35,45,55,65,80,82,60,30], weekend: [25,52,80,85,72,62,58,58,58,62,72,78,82,88,85,65,35] };
     }
 
+    function autoDetectAreaDistrictFromAddress(addr) {
+      const norm = normalizeVietnamese(addr);
+      if (!norm) return;
+      const areaEl = document.getElementById('newStoreArea');
+      const distEl = document.getElementById('newStoreDistrict');
+      const rules = [
+        { re: /ten lua|binh tri dong/, area: 'Khu Tên Lửa', dist: 'Bình Tân' },
+        { re: /binh hung hoa|huong lo 3|tan ky tan quy/, area: 'Bình Hưng Hòa', dist: 'Bình Tân' },
+        { re: /vinh loc|nu dan cong|su doan 9/, area: 'Vĩnh Lộc', dist: 'Bình Chánh' },
+        { re: /binh tan/, area: 'Bình Tân', dist: 'Bình Tân' },
+        { re: /tan phu|aeon.*tan phu|bo bao tan thang|doc lap|au co|luy ban bich|tay thanh/, area: 'Tân Phú', dist: 'Tân Phú' },
+        { re: /quan 5|q\.?\s*5|tran hung dao|hung vuong|nguyen trai/, area: 'Quận 5', dist: 'Quận 5' },
+        { re: /quan 6|q\.?\s*6|nguyen van luong|hau giang/, area: 'Quận 6', dist: 'Quận 6' },
+        { re: /quan 10|q\.?\s*10|su van hanh|3 thang 2|ba thang hai/, area: 'Quận 10', dist: 'Quận 10' },
+        { re: /quan 11|q\.?\s*11|le dai hanh|lac long quan/, area: 'Quận 11', dist: 'Quận 11' },
+        { re: /quan 1|q\.?\s*1|ben thanh|nguyen hue|le loi/, area: 'Quận 1', dist: 'Quận 1' },
+        { re: /tan binh|cong hoa|hoang van thu/, area: 'Tân Bình', dist: 'Tân Bình' }
+      ];
+      for (const r of rules) {
+        if (r.re.test(norm)) {
+          if (areaEl) areaEl.value = r.area;
+          if (distEl) distEl.value = r.dist;
+          return;
+        }
+      }
+    }
+
     function openAddStoreModal() {
       state.manualSizeOverrideInAddModal = false;
+      const smartInp = document.getElementById('gmapsSmartInput');
+      if (smartInp) smartInp.value = '';
+      const statusEl = document.getElementById('gmapsParseStatus');
+      if (statusEl) {
+        statusEl.textContent = 'Nếu chưa có link Maps, cứ nhập Tên & Địa chỉ bên dưới — app sẽ tự định vị sau khi lưu.';
+        statusEl.className = 'text-[11px] font-semibold text-sky-900/80';
+      }
       document.getElementById('newStoreName').value = '';
       document.getElementById('newStoreAddress').value = '';
+      document.getElementById('newStoreLat').value = PLACEHOLDER_LAT;
+      document.getElementById('newStoreLng').value = PLACEHOLDER_LNG;
       const alertBox = document.getElementById('newStoreDuplicateAlert');
       if (alertBox) { alertBox.classList.add('hidden'); alertBox.textContent = ''; }
       updateNewStoreBrandPreview(); runSmartSizeInference(true);
@@ -4833,18 +5361,64 @@
     }
 
     function handleSmartGoogleInput(val) {
-      const c = parseLatLngFromText(val);
+      const statusEl = document.getElementById('gmapsParseStatus');
+      const raw = String(val || '').trim();
+      if (!raw) {
+        if (statusEl) {
+          statusEl.textContent = 'Nếu chưa có link Maps, cứ nhập Tên & Địa chỉ bên dưới — app sẽ tự định vị sau khi lưu.';
+          statusEl.className = 'text-[11px] font-semibold text-sky-900/80';
+        }
+        return;
+      }
+
+      // Tự tách tên quán từ link /place/ hoặc /dir/ nếu ô Tên quán đang trống
+      const extractedName = extractPlaceNameFromAnyMapsUrl(raw);
+      const nameEl = document.getElementById('newStoreName');
+      const addrEl = document.getElementById('newStoreAddress');
+      if (extractedName) {
+        const parts = extractedName.split(',').map(x => x.trim()).filter(Boolean);
+        if (nameEl && !nameEl.value.trim() && parts[0]) {
+          nameEl.value = parts[0];
+          updateNewStoreBrandPreview();
+          checkAddStoreDuplicateLive();
+        }
+        if (addrEl && !addrEl.value.trim() && parts.length > 1) {
+          addrEl.value = parts.slice(1).join(', ');
+          autoDetectAreaDistrictFromAddress(addrEl.value);
+        }
+        runSmartSizeInference();
+      }
+
+      const c = parseLatLngFromText(raw);
       if (c) {
         document.getElementById('newStoreLat').value = c.lat;
         document.getElementById('newStoreLng').value = c.lng;
+        if (statusEl) {
+          statusEl.textContent = `✓ Đã bắt tọa độ chuẩn (${c.lat.toFixed(5)}, ${c.lng.toFixed(5)})${extractedName ? ' & tên quán' : ''}!`;
+          statusEl.className = 'text-[11px] font-extrabold text-emerald-800';
+        }
+      } else {
+        const diag = diagnoseMapsInput(raw);
+        if (statusEl) {
+          statusEl.textContent = `⚠️ ${diag.message}`;
+          statusEl.className = 'text-[11px] font-bold text-amber-900';
+        }
       }
     }
 
     async function pasteFromClipboardAndParse() {
       try {
         const text = await navigator.clipboard.readText();
-        if (text) { document.getElementById('gmapsSmartInput').value = text; handleSmartGoogleInput(text); }
-      } catch (e) {}
+        if (text && text.trim()) {
+          document.getElementById('gmapsSmartInput').value = text.trim();
+          handleSmartGoogleInput(text.trim());
+          showToast('Đã dán & phân tích link Maps!');
+        } else {
+          showToast('Clipboard đang trống — hãy copy link trên Maps trước.');
+        }
+      } catch (e) {
+        showToast('Trình duyệt chặn đọc Clipboard — hãy nhấn giữ vào ô nhập và chọn Dán.');
+      }
     }
 
     function saveCustomStore(event) {
@@ -4862,22 +5436,34 @@
       const sizeCategory = document.getElementById('newStoreSizeCategory').value || 'medium';
       const hoursParts = document.getElementById('newStoreHoursPreset').value.split('|');
       const profile = generateEstimatedCrowdProfile(storeType);
-      state.customStores.unshift({
+      const latVal = parseFloat(document.getElementById('newStoreLat').value) || PLACEHOLDER_LAT;
+      const lngVal = parseFloat(document.getElementById('newStoreLng').value) || PLACEHOLDER_LNG;
+      const hasExplicitCoords = !(Math.abs(latVal - PLACEHOLDER_LAT) < 1e-6 && Math.abs(lngVal - PLACEHOLDER_LNG) < 1e-6);
+
+      const newStoreObj = {
         id: 'custom_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         name, brand: formatBrandDisplayTitle(classifyCoffeeBrand(name)),
-        area: document.getElementById('newStoreArea').value.trim() || 'Khu vực khác',
+        area: document.getElementById('newStoreArea').value.trim() || 'Bình Tân',
         district: document.getElementById('newStoreDistrict').value.trim() || 'Bình Tân',
         address,
-        lat: parseFloat(document.getElementById('newStoreLat').value) || 10.7769,
-        lng: parseFloat(document.getElementById('newStoreLng').value) || 106.7009,
+        lat: latVal,
+        lng: lngVal,
+        geoSource: hasExplicitCoords ? 'manual' : undefined,
+        geoAddr: hasExplicitCoords ? address : undefined,
         openHour: parseFloat(hoursParts[1]) || 6.5, closeHour: parseFloat(hoursParts[2]) || 23.0, hoursText: hoursParts[0] || '06:30 - 23:00',
         storeType, sizeCategory, capacityEstimate: document.getElementById('newStoreCapacityEst').value.trim(),
         socketLevel: document.getElementById('newStoreSocketLevel').value, socketNote: document.getElementById('newStoreSocketNote').value.trim(),
         crowdWeekday: profile.weekday, crowdWeekend: profile.weekend, isCustom: true
-      });
+      };
+      state.customStores.unshift(newStoreObj);
       safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
       closeModal('addStoreModal'); renderBrandChips(); renderStoreList(); populateStoreSelect();
-      showToast(`Đã thêm "${name}"!`);
+      if (!hasExplicitCoords) {
+        showToast(`Đã thêm "${name}" — đang tự dò tọa độ theo địa chỉ...`);
+        geocodePendingStores(false);
+      } else {
+        showToast(`Đã thêm "${name}" với tọa độ chuẩn!`);
+      }
     }
 
     let liveClockTimer = null;
@@ -4931,6 +5517,7 @@
       const rawPins = safeLoadJSON(STORAGE_KEYS.PINNED_STORES, []);
       state.pinnedStoreIds = Array.isArray(rawPins) ? rawPins.filter(x => typeof x === 'string') : [];
       state.areaOverrides = safeLoadJSON(STORAGE_KEYS.AREA_OVERRIDES, {});
+      state.coordOverrides = safeLoadJSON(STORAGE_KEYS.COORD_OVERRIDES, {});
       state.customGroups = normalizeGroupList(safeLoadJSON(STORAGE_KEYS.CUSTOM_GROUPS, [])).filter(g => !state.deletedIds[g.id]);
       migrateLegacyGroups();
 
