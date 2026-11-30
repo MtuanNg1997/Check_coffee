@@ -993,94 +993,403 @@
   </div>
 
   <script>
-    /* ===== NHẬT KÝ VẬN HÀNH (OPS LOG) =====
-       - Lưu trong localStorage riêng (khóa ct_ops_log_v1): miễn phí, nằm trên máy, KHÔNG nằm trong file Backup.
-       - Vòng đệm tối đa 500 dòng, mỗi dòng cắt ngắn => thường < 100 KB.
-       - Không ghi nội dung gõ vào ô tìm kiếm; vị trí của bạn chỉ ghi làm tròn ~100 m. */
-    const OPS_LOG_KEY = 'ct_ops_log_v1', OPS_LOG_MAX = 500;
-    let opsLogBuf = null, opsLogTimer = null, opsLogFilter = 'all';
+    /* ===== DIAGNOSTIC LOG / ERROR RECORDER v42 =====
+       - Ring buffer 300 dòng gần nhất trong localStorage (ct_ops_log_v1), không nằm trong file Backup.
+       - Gắn sessionId + versionTag + ISO/ms timestamp + tóm tắt trạng thái ứng dụng (state snapshot).
+       - Bắt toàn bộ window.onerror (kèm error.stack, filename, lineno, colno) và window.unhandledrejection (kèm reason.stack).
+       - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
+    const OPS_LOG_KEY = 'ct_ops_log_v1';
+    const OPS_LOG_MAX = 300;
+    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(42).html [v42]';
+    const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    const DIAG_STARTED_AT_MS = Date.now();
+
+    let opsLogBuf = null;
+    let opsLogTimer = null;
+    let opsLogFilter = 'all';
+    let lastErrorSummary = null;
+
     function opsLogLoad() {
       if (opsLogBuf) return opsLogBuf;
-      try { const raw = JSON.parse(window.localStorage.getItem(OPS_LOG_KEY) || '[]'); opsLogBuf = Array.isArray(raw) ? raw : []; } catch (e) { opsLogBuf = []; }
+      try {
+        const raw = JSON.parse(window.localStorage.getItem(OPS_LOG_KEY) || '[]');
+        opsLogBuf = Array.isArray(raw) ? raw : [];
+      } catch (e) {
+        opsLogBuf = [];
+      }
       return opsLogBuf;
     }
+
     function opsLogFlush() {
-      clearTimeout(opsLogTimer); opsLogTimer = null;
-      try { window.localStorage.setItem(OPS_LOG_KEY, JSON.stringify(opsLogLoad())); } catch (e) { /* bộ nhớ đầy/bị chặn: giữ trong RAM */ }
+      clearTimeout(opsLogTimer);
+      opsLogTimer = null;
+      try {
+        window.localStorage.setItem(OPS_LOG_KEY, JSON.stringify(opsLogLoad()));
+      } catch (e) {
+        // Bỏ qua nếu bộ nhớ đầy hoặc bị chặn
+      }
     }
-    function opsLog(level, cat, msg, data) {
+
+    function getCompactStateSnapshot() {
+      try {
+        if (typeof state === 'undefined' || !state) return null;
+        return {
+          tab: state.activeTab,
+          brand: state.selectedBrand,
+          groupId: state.selectedGroupId,
+          subBrand: state.selectedSubBrandKey,
+          socket: state.socketFilter,
+          size: state.sizeFilter,
+          crowd: state.crowdFilter,
+          page: state.currentStorePage,
+          simHour: state.simulatedHour,
+          hasLoc: Boolean(state.userLocation),
+          sortDist: Boolean(state.sortByDistance),
+          journalCnt: Array.isArray(state.journal) ? state.journal.length : 0,
+          archive30dCnt: Array.isArray(state.archive30d) ? state.archive30d.length : 0,
+          customStoresCnt: Array.isArray(state.customStores) ? state.customStores.length : 0,
+          customGroupsCnt: Array.isArray(state.customGroups) ? state.customGroups.length : 0,
+          pinnedCnt: Array.isArray(state.pinnedStoreIds) ? state.pinnedStoreIds.length : 0,
+          deletedIdsCnt: state.deletedIds ? Object.keys(state.deletedIds).length : 0,
+          clockAnomaly: state.clockAnomaly || null,
+          deviceId: state.deviceId || null
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function formatStackSnippet(stackStr) {
+      if (!stackStr || typeof stackStr !== 'string') return '';
+      return stackStr
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .slice(0, 6)
+        .join(' <- ');
+    }
+
+    function opsLog(level, cat, msg, data, extra) {
       try {
         const buf = opsLogLoad();
+        const nowMs = Date.now();
         let d = '';
-        if (data !== undefined) { try { d = typeof data === 'string' ? data : JSON.stringify(data); } catch (e) { d = String(data); } }
-        buf.push({ t: Date.now(), l: level, c: cat, m: String(msg).slice(0, 200), d: d.slice(0, 300) });
-        if (buf.length > OPS_LOG_MAX) buf.splice(0, buf.length - OPS_LOG_MAX);
-        if (!opsLogTimer) opsLogTimer = setTimeout(opsLogFlush, 600);
+        if (data !== undefined && data !== null) {
+          try {
+            d = typeof data === 'string' ? data : JSON.stringify(data);
+          } catch (e) {
+            d = String(data);
+          }
+        }
+        const entry = {
+          t: nowMs,
+          iso: new Date(nowMs).toISOString(),
+          sid: DIAG_SESSION_ID,
+          l: level || 'info',
+          c: String(cat || 'APP').slice(0, 24),
+          m: String(msg || '').slice(0, 240),
+          d: d.slice(0, 450)
+        };
+        if (extra && extra.stack) {
+          entry.stack = formatStackSnippet(extra.stack).slice(0, 600);
+        }
+        if (extra && extra.where) {
+          entry.where = String(extra.where).slice(0, 180);
+        }
+        if (extra && extra.snap) {
+          entry.snap = extra.snap;
+        }
+        if (level === 'error') {
+          lastErrorSummary = {
+            at: new Date(nowMs).toISOString(),
+            cat: entry.c,
+            msg: entry.m,
+            detail: entry.d,
+            where: entry.where || '',
+            stack: entry.stack || ''
+          };
+        }
+        buf.push(entry);
+        if (buf.length > OPS_LOG_MAX) {
+          buf.splice(0, buf.length - OPS_LOG_MAX);
+        }
+        if (!opsLogTimer) {
+          opsLogTimer = setTimeout(opsLogFlush, 350);
+        }
         const page = document.getElementById('opsLogPage');
-        if (page && !page.classList.contains('hidden')) renderOpsLog();
+        if (page && !page.classList.contains('hidden')) {
+          renderOpsLog();
+        }
       } catch (e) {}
     }
+
+    function opsLogAction(actionName, summaryObj, level = 'info') {
+      const snap = getCompactStateSnapshot();
+      opsLog(level, 'ACTION', actionName, summaryObj, { snap });
+    }
+
     function opsFmtTime(ms) {
-      const d = new Date(ms), p = (n, w = 2) => String(n).padStart(w, '0');
+      const d = new Date(ms);
+      const p = (n, w = 2) => String(n).padStart(w, '0');
       return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
     }
-    function opsLogToText() {
-      const off = -new Date().getTimezoneOffset(), sign = off >= 0 ? '+' : '-', a = Math.abs(off);
-      const head = `Coffee Tracking - Nhật ký vận hành | phiên bản ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : '?'} | giờ máy UTC${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')} | xuất lúc ${opsFmtTime(Date.now())}\nUA: ${navigator.userAgent}\n` + '-'.repeat(60) + '\n';
-      return head + opsLogLoad().map(e => `${opsFmtTime(e.t)} [${String(e.l).toUpperCase()}] ${e.c}: ${e.m}${e.d ? ' | ' + e.d : ''}`).join('\n');
+
+    function getEnvironmentReport() {
+      const off = -new Date().getTimezoneOffset();
+      const sign = off >= 0 ? '+' : '-';
+      const absOff = Math.abs(off);
+      const tzOffset = `UTC${sign}${String(Math.floor(absOff / 60)).padStart(2, '0')}:${String(absOff % 60).padStart(2, '0')}`;
+      return {
+        fileAndVersion: DIAG_VERSION_TAG,
+        sessionId: DIAG_SESSION_ID,
+        sessionAgeSec: Math.round((Date.now() - DIAG_STARTED_AT_MS) / 1000),
+        exportedAtIso: new Date().toISOString(),
+        exportedAtLocal: opsFmtTime(Date.now()),
+        tzOffset,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown',
+        protocol: window.location ? window.location.protocol : 'unknown',
+        href: window.location ? String(window.location.href).split('#')[0].slice(0, 140) : 'unknown',
+        viewport: `${window.innerWidth || 0}x${window.innerHeight || 0} (dpr=${window.devicePixelRatio || 1})`,
+        screen: `${(window.screen && window.screen.width) || 0}x${(window.screen && window.screen.height) || 0}`,
+        online: navigator.onLine,
+        language: navigator.language || '',
+        platform: navigator.platform || '',
+        userAgent: navigator.userAgent || '',
+        stateSnapshot: getCompactStateSnapshot(),
+        lastError: lastErrorSummary
+      };
     }
+
+    function opsLogToText(onlyErrors = false) {
+      const env = getEnvironmentReport();
+      const all = opsLogLoad();
+      const rows = onlyErrors ? all.filter(e => e.l === 'error' || e.l === 'warn') : all;
+      const headerLines = [
+        '=== COFFEE TRACKING DIAGNOSTIC LOG ===',
+        `File/Version : ${env.fileAndVersion}`,
+        `Session ID   : ${env.sessionId} (active ${env.sessionAgeSec}s)`,
+        `Exported At  : ${env.exportedAtLocal} (${env.exportedAtIso}) | ${env.timeZone} (${env.tzOffset})`,
+        `URL/Protocol : ${env.protocol} | ${env.href}`,
+        `Viewport/Scr : ${env.viewport} | screen=${env.screen} | online=${env.online}`,
+        `User-Agent   : ${env.userAgent}`,
+        `State Snap   : ${env.stateSnapshot ? JSON.stringify(env.stateSnapshot) : 'n/a'}`,
+        `Last Error   : ${env.lastError ? JSON.stringify(env.lastError) : 'none'}`,
+        `Entries      : showing ${rows.length}/${all.length} (ringMax=${OPS_LOG_MAX})`,
+        '-'.repeat(68)
+      ];
+      const bodyLines = rows.map(e => {
+        const localStr = opsFmtTime(e.t);
+        const isoShort = e.iso ? e.iso.slice(11, 23) : '';
+        const lvl = String(e.l || 'info').toUpperCase().padEnd(5);
+        let line = `${localStr} [${isoShort}Z] [${lvl}] ${e.c}: ${e.m}`;
+        if (e.where) line += ` @ ${e.where}`;
+        if (e.d) line += ` | ${e.d}`;
+        if (e.stack) line += `\n    STACK: ${e.stack}`;
+        if (e.snap) line += `\n    SNAP : ${JSON.stringify(e.snap)}`;
+        return line;
+      });
+      return headerLines.join('\n') + '\n' + bodyLines.join('\n');
+    }
+
+    function opsLogToJsonPayload() {
+      return {
+        ...getEnvironmentReport(),
+        logCount: opsLogLoad().length,
+        logs: opsLogLoad()
+      };
+    }
+
     function renderOpsLog() {
-      const list = document.getElementById('opsLogList'); if (!list) return;
+      const list = document.getElementById('opsLogList');
+      if (!list) return;
       const all = opsLogLoad();
       const rows = (opsLogFilter === 'err' ? all.filter(e => e.l !== 'info') : all).slice(-200).reverse();
       const esc = x => String(x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+      const metaEl = document.getElementById('opsLogMeta');
+      if (metaEl) {
+        metaEl.textContent = `${DIAG_VERSION_TAG} • Session: ${DIAG_SESSION_ID} • ${window.innerWidth}x${window.innerHeight}`;
+      }
       list.innerHTML = rows.length ? rows.map(e => {
-        const col = e.l === 'error' ? 'text-red-700 bg-red-50' : e.l === 'warn' ? 'text-amber-800 bg-amber-50' : 'text-slate-700';
-        return `<div class="px-2 py-1 rounded ${col} break-words"><span class="opacity-60">${esc(opsFmtTime(e.t))}</span> <b>${esc(e.c)}</b> ${esc(e.m)}${e.d ? `<div class="opacity-70">${esc(e.d)}</div>` : ''}</div>`;
-      }).join('') : '<p class="text-xs text-slate-500 p-3">Chưa có dòng nào.</p>';
+        const col = e.l === 'error'
+          ? 'text-red-800 bg-red-50 border border-red-200'
+          : (e.l === 'warn'
+            ? 'text-amber-900 bg-amber-50 border border-amber-200'
+            : 'text-slate-800 bg-white/80 border border-slate-200/70');
+        return `<div class="px-2.5 py-1.5 rounded-lg ${col} break-words space-y-0.5">` +
+          `<div><span class="opacity-65">${esc(opsFmtTime(e.t))}</span> <b>[${esc(String(e.l || 'info').toUpperCase())}]</b> <b>${esc(e.c)}</b> ${esc(e.m)}${e.where ? ` <span class="text-[10px] opacity-75">@ ${esc(e.where)}</span>` : ''}</div>` +
+          `${e.d ? `<div class="text-[10px] opacity-85">${esc(e.d)}</div>` : ''}` +
+          `${e.stack ? `<div class="text-[10px] text-red-700 font-semibold">STACK: ${esc(e.stack)}</div>` : ''}` +
+          `${e.snap ? `<div class="text-[10px] text-slate-600">SNAP: ${esc(JSON.stringify(e.snap))}</div>` : ''}` +
+          `</div>`;
+      }).join('') : '<p class="text-xs text-slate-500 p-3">Chưa có dòng log nào.</p>';
+
       const cnt = document.getElementById('opsLogCount');
-      if (cnt) cnt.textContent = `${all.length} dòng (hiện ${rows.length}) • ${Math.round(JSON.stringify(all).length / 1024)} KB`;
-      ['all', 'err'].forEach(k => { const b = document.getElementById('opsFilter_' + k); if (b) b.className = 'text-xs font-bold px-3 py-1.5 rounded-xl border ' + (opsLogFilter === k ? 'bg-hl-brown text-white border-hl-brown' : 'bg-white text-hl-brown border-hl-brown/20'); });
+      if (cnt) {
+        const errCnt = all.filter(x => x.l === 'error').length;
+        cnt.textContent = `${all.length} dòng (${errCnt} lỗi) • hiện ${rows.length} • ${Math.round(JSON.stringify(all).length / 1024)} KB`;
+      }
+      ['all', 'err'].forEach(k => {
+        const b = document.getElementById('opsFilter_' + k);
+        if (b) {
+          b.className = 'text-xs font-bold px-3 py-1.5 rounded-xl border ' +
+            (opsLogFilter === k ? 'bg-hl-brown text-white border-hl-brown' : 'bg-white text-hl-brown border-hl-brown/20');
+        }
+      });
     }
-    function openOpsLogPage() { document.getElementById('opsLogPage').classList.remove('hidden'); renderOpsLog(); }
-    function closeOpsLogPage() { document.getElementById('opsLogPage').classList.add('hidden'); }
-    function setOpsFilter(k) { opsLogFilter = k; renderOpsLog(); }
-    function clearOpsLog() { if (!confirm('Xóa toàn bộ nhật ký vận hành?')) return; opsLogBuf = []; opsLogFlush(); renderOpsLog(); }
-    async function copyOpsLog() {
-      try { await navigator.clipboard.writeText(opsLogToText()); showToast('Đã sao chép nhật ký — dán gửi cho Claude.'); }
-      catch (e) { showToast('Không sao chép được, hãy dùng "Tải .txt".'); }
+
+    function openOpsLogPage() {
+      opsLogFlush();
+      document.getElementById('opsLogPage').classList.remove('hidden');
+      renderOpsLog();
     }
-    function downloadOpsLog() {
+    function closeOpsLogPage() {
+      document.getElementById('opsLogPage').classList.add('hidden');
+    }
+    function setOpsFilter(k) {
+      opsLogFilter = k;
+      renderOpsLog();
+    }
+    function clearOpsLog() {
+      if (!confirm('Xóa toàn bộ nhật ký vận hành & lỗi?')) return;
+      opsLogBuf = [];
+      lastErrorSummary = null;
+      opsLogFlush();
+      renderOpsLog();
+    }
+
+    function fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
       try {
-        const url = URL.createObjectURL(new Blob([opsLogToText()], { type: 'text/plain;charset=utf-8' }));
-        const a = document.createElement('a'); a.href = url; a.download = `coffee-tracking-nhat-ky-van-hanh-${new Date().toISOString().slice(0, 10)}.txt`;
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (e) { showToast('Không tải được file.'); }
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
+      ta.remove();
+      return ok;
     }
-    window.addEventListener('error', ev => opsLog('error', 'LOI-JS', ev.message || 'error', `${(ev.filename || '').split('/').pop()}:${ev.lineno}:${ev.colno}`));
-    window.addEventListener('unhandledrejection', ev => opsLog('error', 'LOI-PROMISE', (ev.reason && ev.reason.message) || String(ev.reason || 'rejection')));
+
+    async function copyOpsLog(onlyErrors = false) {
+      opsLogFlush();
+      const text = opsLogToText(onlyErrors);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast(onlyErrors ? 'Đã copy log Lỗi/Cảnh báo — dán thẳng vào chat!' : 'Đã copy toàn bộ Debug Log — dán thẳng vào chat!');
+          return;
+        }
+      } catch (e) {}
+      if (fallbackCopyText(text)) {
+        showToast(onlyErrors ? 'Đã copy log Lỗi/Cảnh báo — dán thẳng vào chat!' : 'Đã copy toàn bộ Debug Log — dán thẳng vào chat!');
+      } else {
+        showToast('Không copy tự động được, hãy bấm "Tải .txt" hoặc "Tải .json".');
+      }
+    }
+
+    function downloadOpsLog() {
+      opsLogFlush();
+      try {
+        const url = URL.createObjectURL(new Blob([opsLogToText(false)], { type: 'text/plain;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `coffee-tracking-diag-${APP_VERSION}-${new Date().toISOString().slice(0, 10)}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Đã tải file log (.txt)');
+      } catch (e) {
+        showToast('Không tải được file .txt.');
+      }
+    }
+
+    function downloadOpsLogJson() {
+      opsLogFlush();
+      try {
+        const jsonStr = JSON.stringify(opsLogToJsonPayload(), null, 2);
+        const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `coffee-tracking-diag-${APP_VERSION}-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Đã tải file chẩn đoán (.json)');
+      } catch (e) {
+        showToast('Không tải được file .json.');
+      }
+    }
+
+    window.addEventListener('error', ev => {
+      const fileShort = (ev.filename || '').split('/').pop() || 'inline';
+      const loc = `${fileShort}:${ev.lineno || 0}:${ev.colno || 0}`;
+      const stack = (ev.error && ev.error.stack) ? ev.error.stack : '';
+      opsLog('error', 'LOI-JS', ev.message || 'Uncaught error', { where: loc, name: ev.error && ev.error.name }, {
+        where: loc,
+        stack,
+        snap: getCompactStateSnapshot()
+      });
+      opsLogFlush();
+    });
+
+    window.addEventListener('unhandledrejection', ev => {
+      const reason = ev.reason;
+      const msg = (reason && reason.message) ? reason.message : String(reason || 'Unhandled promise rejection');
+      const stack = (reason && reason.stack) ? reason.stack : '';
+      opsLog('error', 'LOI-PROMISE', msg, { type: typeof reason }, {
+        where: 'promise.rejection',
+        stack,
+        snap: getCompactStateSnapshot()
+      });
+      opsLogFlush();
+    });
+
     window.addEventListener('online', () => opsLog('info', 'MANG', 'Có mạng trở lại'));
     window.addEventListener('offline', () => opsLog('warn', 'MANG', 'Mất mạng'));
     window.addEventListener('pagehide', opsLogFlush);
-    document.addEventListener('visibilitychange', () => { opsLog('info', 'APP', document.visibilityState === 'hidden' ? 'Ẩn app / chuyển ứng dụng' : 'Quay lại app'); if (document.visibilityState === 'hidden') opsLogFlush(); });
+    document.addEventListener('visibilitychange', () => {
+      opsLog('info', 'APP', document.visibilityState === 'hidden' ? 'Ẩn app / chuyển ứng dụng' : 'Quay lại app', { snap: getCompactStateSnapshot() });
+      if (document.visibilityState === 'hidden') opsLogFlush();
+    });
+
     document.addEventListener('click', ev => {
       try {
         const el = ev.target && ev.target.closest ? ev.target.closest('button,a,label,select,[onclick]') : null;
         if (!el || el.closest('#opsLogPage')) return;
         const fn = ((el.getAttribute('onclick') || '').match(/^\s*([A-Za-z_$][\w$.]*)/) || [])[1] || '';
-        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-        opsLog('info', 'BAM', `${el.tagName.toLowerCase()} "${txt}"`, fn ? 'ham=' + fn : undefined);
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 32);
+        opsLog('info', 'BAM', `${el.tagName.toLowerCase()} "${txt}"`, fn ? { fn } : undefined);
       } catch (e) {}
     }, true);
+
     document.addEventListener('change', ev => {
       try {
-        const el = ev.target; if (!el || el.closest('#opsLogPage')) return;
-        if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') opsLog('info', 'DOI', `${el.tagName.toLowerCase()}#${el.id || el.name || ''}`, el.type === 'checkbox' ? String(el.checked) : String(el.value).slice(0, 40));
+        const el = ev.target;
+        if (!el || el.closest('#opsLogPage')) return;
+        if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') {
+          opsLog('info', 'DOI', `${el.tagName.toLowerCase()}#${el.id || el.name || ''}`, {
+            val: el.type === 'checkbox' ? el.checked : String(el.value).slice(0, 48)
+          });
+        }
       } catch (e) {}
     }, true);
+
     let opsSearchTimer = null;
     document.addEventListener('input', ev => {
-      if (ev.target && ev.target.id === 'searchInput') { clearTimeout(opsSearchTimer); opsSearchTimer = setTimeout(() => opsLog('info', 'TIM-KIEM', 'Gõ ô tìm kiếm', 'do dai=' + String(ev.target.value || '').length), 800); }
+      if (ev.target && ev.target.id === 'searchInput') {
+        clearTimeout(opsSearchTimer);
+        opsSearchTimer = setTimeout(() => {
+          opsLog('info', 'TIM-KIEM', 'Gõ ô tìm kiếm', { len: String(ev.target.value || '').length });
+        }, 800);
+      }
     }, true);
   </script>
   <script>
@@ -1561,6 +1870,7 @@
 
     // CHỈ KHI BẤM XÓA TƯỜNG MINH DỮ LIỆU MỚI BỊ XÓA THẬT + GHI VÀO deletedIds
     function confirmDeleteArchive30d() {
+      opsLogAction('confirmDeleteArchive30d', { archiveCount: Array.isArray(state.archive30d) ? state.archive30d.length : 0 }, 'warn');
       const nowMs = Date.now();
       const deletedCount = state.archive30d.length;
       for (const item of state.archive30d) {
@@ -1660,6 +1970,7 @@
 
     // ==================== 6. TÙY CHỌN "ĐÃ ĐI NX" (visitStats) ====================
     function rebuildVisitStatsFromEntries() {
+      opsLogAction('rebuildVisitStatsFromEntries', { journalCount: state.journal?.length || 0, archiveCount: state.archive30d?.length || 0, mode: state.visitBadgeMode });
       const map = Object.assign({}, state.visitStats);
       const allEntries = [...state.journal, ...state.archive30d];
       const countByStore = {};
@@ -2150,7 +2461,7 @@
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v40';
+    const APP_VERSION = 'v42';
     // Nhiều quán khác nhau mà trùng y hệt một tọa độ (>=3 quán) => gần như chắc chắn tọa độ gán sai (ví dụ cùng 9.1 km).
     function coordKey(s) { return s.lat.toFixed(4) + ',' + s.lng.toFixed(4); }
     function getCoordCounts() {
@@ -2177,6 +2488,88 @@
       updateGeoUi();
       out.innerHTML = `Phiên bản đang chạy: <b>${APP_VERSION}</b><br>Vị trí của bạn: ${loc}<br>Tổng quán: <b>${all.length}</b> • chưa có tọa độ thật: <b>${noCoord}</b> • nghi trùng tọa độ: <b>${dup}</b><br>Tọa độ trùng nhiều nhất: ${top ? `${top[0]} (${top[1]} quán)` : '—'}`;
     }
+    function diagnoseMapsInput(rawText) {
+      const raw = String(rawText || '').trim();
+      let decoded = raw;
+      try { decoded = decodeURIComponent(raw.replace(/%(?![0-9a-fA-F]{2})/g, '%25')); } catch (e) {}
+
+      if (!raw) {
+        return { ok: false, reason: 'empty', message: 'Bạn chưa dán link hoặc tọa độ nào.' };
+      }
+
+      if (/^https?:\/\//i.test(raw)) {
+        const isShortLink = /(?:goo\.gl|maps\.app\.goo\.gl|g\.co|bit\.ly|tinyurl\.com|t\.co)/i.test(raw);
+        if (isShortLink) {
+          return {
+            ok: false,
+            reason: 'short_link',
+            message: 'URL bạn dán là link rút gọn (goo.gl / maps.app.goo.gl) nên không có tọa độ @lat,lng trong URL. Hãy mở link trên Chrome cho tới khi URL trên thanh địa chỉ hiện dạng .../@10.7...,106.6... rồi copy lại URL đó.'
+          };
+        }
+        const isGoogleMaps = /(?:google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(raw);
+        const hasPlace = /\/maps\/place\//i.test(decoded);
+        const hasSearchOnly = /[?&](?:q|query)=[^&]+/i.test(decoded) && !/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.test(decoded) && !/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.test(decoded);
+
+        const coords = parseLatLngFromText(decoded);
+        if (!coords) {
+          if (hasSearchOnly) {
+            return {
+              ok: false,
+              reason: 'search_url_no_coords',
+              message: 'URL chỉ là link tìm kiếm (?q=...) chưa chứa tọa độ. Hãy bấm chọn đúng địa điểm trên bản đồ để URL chuyển sang dạng có @lat,lng hoặc !3d...!4d... rồi mới copy.'
+            };
+          }
+          if (hasPlace) {
+            return {
+              ok: false,
+              reason: 'place_url_no_coords',
+              message: 'URL có /maps/place/ nhưng thiếu tọa độ @lat,lng hoặc !3d...!4d... (thường do copy sớm khi bản đồ chưa cập nhật URL thanh địa chỉ hoặc copy nhầm nút Chia sẻ). Hãy chờ/chạm vào ghim địa điểm để thanh địa chỉ hiện @lat,lng rồi copy lại.'
+            };
+          }
+          return {
+            ok: false,
+            reason: isGoogleMaps ? 'maps_missing_coords' : 'not_maps_coords',
+            message: isGoogleMaps
+              ? 'URL Google Maps không chứa tọa độ hợp lệ (@lat,lng hoặc !3d...!4d...). Hãy mở địa điểm trên Chrome, đợi thanh địa chỉ có dạng .../@10.8,106.6... rồi copy.'
+              : 'Chuỗi bạn dán không phải link Google Maps có tọa độ và cũng không phải cặp tọa độ lat,lng hợp lệ.'
+          };
+        }
+
+        if (Math.abs(coords.lat) > 90 || Math.abs(coords.lng) > 180) {
+          return {
+            ok: false,
+            reason: 'out_of_range',
+            message: `Tọa độ ngoài phạm vi hợp lệ (${coords.lat}, ${coords.lng}).`
+          };
+        }
+
+        const inHcmArea = (coords.lat > 10.2 && coords.lat < 11.4 && coords.lng > 106.1 && coords.lng < 107.3);
+        return {
+          ok: true,
+          coords,
+          inHcmArea,
+          warning: inHcmArea ? '' : `Lưu ý: Tọa độ (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}) nằm ngoài khu vực TP.HCM mở rộng — hãy kiểm tra lại có chọn nhầm quán khác không.`
+        };
+      }
+
+      const coords = parseLatLngFromText(decoded);
+      if (coords) {
+        const inHcmArea = (coords.lat > 10.2 && coords.lat < 11.4 && coords.lng > 106.1 && coords.lng < 107.3);
+        return {
+          ok: true,
+          coords,
+          inHcmArea,
+          warning: inHcmArea ? '' : `Lưu ý: Tọa độ (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}) nằm ngoài khu vực TP.HCM mở rộng.`
+        };
+      }
+
+      return {
+        ok: false,
+        reason: 'invalid_format',
+        message: 'Sai định dạng URL hoặc tọa độ. Hãy dán URL đầy đủ của Google Maps (có @lat,lng hoặc !3d...!4d...) hoặc tọa độ dạng "10.77, 106.69".'
+      };
+    }
+
     function parseLatLngFromText(text) {
       let t = String(text || ''); try { t = decodeURIComponent(t.replace(/%(?![0-9a-fA-F]{2})/g, '%25')); } catch (e) {}
       const pats = [
@@ -2191,16 +2584,49 @@
       }
       return null;
     }
+
+    function applyManualCoordsToStore(storeId, coords, sourceLabel = 'manual') {
+      const st = (state.customStores || []).find(x => x.id === storeId);
+      if (!st || !coords) return false;
+      st.lat = coords.lat;
+      st.lng = coords.lng;
+      st.geoSource = sourceLabel;
+      st.geoAddr = st.address;
+      delete st.coordSuspect;
+      delete st.geoTry;
+      safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+      renderStoreList();
+      updateGeoUi();
+      return true;
+    }
+
     function promptSetStoreCoords(storeId) {
       const st = (state.customStores || []).find(x => x.id === storeId);
-      if (!st) { showToast('Quán mặc định đã có sẵn tọa độ.'); return; }
-      const txt = window.prompt('Dán link Google Maps đầy đủ (hoặc tọa độ "10.8,106.6") cho:\n' + st.name, '');
-      if (!txt) return;
-      const c = parseLatLngFromText(txt);
-      if (!c) { showToast('Không đọc được tọa độ. Link rút gọn (goo.gl) không dùng được — hãy mở link rồi copy lại link đầy đủ.'); return; }
-      st.lat = c.lat; st.lng = c.lng; st.geoSource = 'manual'; st.geoAddr = st.address; delete st.coordSuspect; delete st.geoTry;
-      safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
-      renderStoreList(); updateGeoUi(); showToast('Đã lưu vị trí quán.');
+      if (!st) {
+        opsLog('warn', 'LINK', 'Bấm Dán link trên quán không thuộc customStores', 'id=' + storeId);
+        showToast('Quán mặc định đã có sẵn tọa độ.');
+        return;
+      }
+      const txt = window.prompt(
+        `Dán URL đầy đủ trên thanh địa chỉ Chrome của Google Maps (dạng .../@10.8,106.6... hoặc !3d...!4d...) hoặc tọa độ "10.8, 106.6" cho:\n${st.name}\nĐịa chỉ: ${st.address}`,
+        ''
+      );
+      if (txt === null) return;
+      const diag = diagnoseMapsInput(txt);
+      if (!diag.ok) {
+        opsLog('warn', 'LINK', 'URL/tọa độ không hợp lệ khi Dán link', `quan=${st.name} ly_do=${diag.reason} mau=${String(txt).slice(0, 80)}`);
+        showBanner('warning', '⚠️ URL hoặc tọa độ chưa đúng cách copy', diag.message);
+        window.alert(`⚠️ CHƯA ĐÚNG URL / TỌA ĐỘ\n\nQuán: ${st.name}\nNguyên nhân: ${diag.message}\n\nCách làm đúng:\n1. Bấm "Mở Maps" bằng Chrome.\n2. Chạm đúng vào địa điểm/ghim trên bản đồ.\n3. Nhấn vào thanh địa chỉ trên cùng của Chrome -> Copy toàn bộ URL (phải thấy @lat,lng hoặc !3d...!4d...).\n4. Quay lại app và bấm "Dán link".`);
+        return;
+      }
+      applyManualCoordsToStore(st.id, diag.coords, 'manual');
+      opsLog('info', 'LINK', 'Gán tọa độ thành công qua Dán link', `quan=${st.name} lat=${diag.coords.lat.toFixed(5)} lng=${diag.coords.lng.toFixed(5)} inHCM=${diag.inHcmArea}`);
+      if (diag.warning) {
+        showBanner('warning', 'Đã lưu tọa độ nhưng cần kiểm tra khu vực', diag.warning);
+      } else {
+        dismissBanner();
+      }
+      showToast(`Đã lưu vị trí (${diag.coords.lat.toFixed(4)}, ${diag.coords.lng.toFixed(4)}) và ẩn khỏi danh sách nghi sai!`);
     }
     // ---- Định vị quán theo địa chỉ (OpenStreetMap / Nominatim) ----
     const GEO_ALGO_VERSION = 3; // tăng số này khi cải tiến thuật toán => quán từng thất bại sẽ được thử lại tự động 1 lần
@@ -2319,25 +2745,57 @@
     }
     function applyBulkMapsLinks() {
       const ta = document.getElementById('geoBulkInput'), out = document.getElementById('geoBulkResult');
-      const urls = (ta ? ta.value : '').match(/https?:\/\/[^\s]+/g) || [];
-      if (!urls.length) { if (out) out.textContent = 'Chưa thấy link nào. Dán các link Google Maps đầy đủ (mỗi link một dòng).'; return; }
-      const stores = state.customStores || []; let ok = 0, noCoord = 0, noMatch = [], ambiguous = [];
-      urls.forEach(u => {
-        const c = parseLatLngFromText(u);
-        if (!c) { noCoord++; return; }
-        const nm = extractPlaceNameFromMapsUrl(u);
-        if (!nm) { noMatch.push('(link không có tên quán)'); return; }
+      const rawLines = String(ta ? ta.value : '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      if (!rawLines.length) {
+        if (out) out.innerHTML = '<span class="text-amber-900 font-semibold">⚠️ Chưa có dữ liệu. Hãy dán các URL Google Maps đầy đủ (mỗi link một dòng).</span>';
+        return;
+      }
+      const stores = state.customStores || [];
+      let ok = 0;
+      const invalidLines = [], noMatch = [], ambiguous = [], outOfAreaWarnings = [];
+
+      rawLines.forEach((line, idx) => {
+        const diag = diagnoseMapsInput(line);
+        if (!diag.ok) {
+          invalidLines.push(`Dòng ${idx + 1}: ${diag.message}`);
+          return;
+        }
+        const nm = extractPlaceNameFromMapsUrl(line);
+        if (!nm) {
+          noMatch.push(`Dòng ${idx + 1} (không tách được /maps/place/ trong URL — hãy copy URL khi đang mở trang địa điểm trên Chrome)`);
+          return;
+        }
         const scored = stores.map(st => ({ st, sc: nameSimilarity(st.name, nm) + (isCoordSuspicious(st, getCoordCounts()) ? 0.02 : 0) })).sort((a, b) => b.sc - a.sc);
         const best = scored[0], second = scored[1];
-        if (!best || best.sc < 0.6) { noMatch.push(nm.slice(0, 40)); return; }
-        if (second && best.sc - second.sc < 0.05) { ambiguous.push(nm.slice(0, 40)); return; }
-        best.st.lat = c.lat; best.st.lng = c.lng; best.st.geoSource = 'manual'; best.st.geoAddr = best.st.address; delete best.st.coordSuspect; delete best.st.geoTry; ok++;
+        if (!best || best.sc < 0.6) {
+          noMatch.push(`${nm.slice(0, 45)} (độ khớp cao nhất: ${best ? Math.round(best.sc * 100) : 0}%)`);
+          return;
+        }
+        if (second && best.sc - second.sc < 0.05) {
+          ambiguous.push(`${nm.slice(0, 45)} (khớp gần giống cả "${best.st.name}" và "${second.st.name}")`);
+          return;
+        }
+        best.st.lat = diag.coords.lat;
+        best.st.lng = diag.coords.lng;
+        best.st.geoSource = 'manual';
+        best.st.geoAddr = best.st.address;
+        delete best.st.coordSuspect;
+        delete best.st.geoTry;
+        ok++;
+        if (diag.warning) outOfAreaWarnings.push(`${best.st.name}: ${diag.warning}`);
       });
+
       if (ok) { saveCustomStoresNow(); renderStoreList(); }
-      opsLog('info', 'LINK', 'Dán nhiều link Maps', `link=${urls.length} duoc=${ok} khongkhop=${noMatch.length} matdinh=${ambiguous.length} linkrutgon=${noCoord}`);
+      opsLog('info', 'LINK', 'Dán nhiều link Maps', `dong=${rawLines.length} duoc=${ok} sai_url=${invalidLines.length} khongkhop=${noMatch.length} matdinh=${ambiguous.length}`);
       updateGeoUi();
-      if (out) out.innerHTML = `Đã gán vị trí cho <b>${ok}</b>/${urls.length} link.` + (noCoord ? `<br>${noCoord} link không có tọa độ (thường là link rút gọn goo.gl — hãy mở link rồi copy URL đầy đủ).` : '') + (noMatch.length ? `<br>Không khớp quán nào: ${noMatch.map(escapeHTML).join('; ')}` : '') + (ambiguous.length ? `<br>Khớp nhiều quán, bỏ qua: ${ambiguous.map(escapeHTML).join('; ')}` : '');
-      if (ok && ta) ta.value = '';
+
+      const parts = [`Đã gán vị trí cho <b>${ok}</b>/${rawLines.length} dòng.`];
+      if (invalidLines.length) parts.push(`<div class="mt-1 text-red-800 font-semibold">⚠️ URL/dữ liệu chưa đúng (${invalidLines.length}):<br>• ${invalidLines.map(escapeHTML).join('<br>• ')}</div>`);
+      if (noMatch.length) parts.push(`<div class="mt-1 text-amber-900">• Không khớp quán nào: ${noMatch.map(escapeHTML).join('; ')}</div>`);
+      if (ambiguous.length) parts.push(`<div class="mt-1 text-amber-900">• Khớp nhiều quán, bỏ qua: ${ambiguous.map(escapeHTML).join('; ')}</div>`);
+      if (outOfAreaWarnings.length) parts.push(`<div class="mt-1 text-amber-900">• Cảnh báo tọa độ: ${outOfAreaWarnings.map(escapeHTML).join('; ')}</div>`);
+      if (out) out.innerHTML = parts.join('');
+      if (ok && ta && !invalidLines.length && !noMatch.length && !ambiguous.length) ta.value = '';
     }
     function stopGeocoding() { geocodeState.cancel = true; showToast('Đang dừng sau quán hiện tại...'); }
     function relocateSuspiciousStores() { geocodeState.tried = new Set(); geocodePendingStores(true); }
@@ -2358,7 +2816,7 @@
         }
         if (fl) {
           const bad = gs.running ? [] : pendingGeoStores(true).slice(0, 40);
-          fl.innerHTML = bad.length ? `<p class="font-bold mt-2">Quán chưa có vị trí đúng (${need}${need > 40 ? ', hiện 40 quán đầu' : ''}):</p><p class="text-[11px] opacity-80">Bấm "Mở Maps" bằng Chrome, copy URL trên thanh địa chỉ (có dạng …@10.8,106.6…), rồi bấm "Dán link". Link rút gọn goo.gl không dùng được.</p>` + bad.map(x => `<div class="flex items-center justify-between gap-2 py-1 border-t border-sky-100"><span class="truncate">${escapeHTML(x.name)}</span><span class="shrink-0 flex gap-1"><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.name + ' ' + x.address)}" class="px-2 py-1 rounded-lg bg-white border border-sky-300 text-sky-900 font-bold">Mở Maps</a><button onclick="promptSetStoreCoords('${x.id}')" class="px-2 py-1 rounded-lg bg-sky-700 text-white font-bold">Dán link</button></span></div>`).join('') : '';
+          fl.innerHTML = bad.length ? `<p class="font-bold mt-2">Quán chưa có vị trí đúng (${need}${need > 40 ? ', hiện 40 quán đầu' : ''}):</p><p class="text-[11px] opacity-80">Bấm "Mở Maps" bằng Chrome, chạm vào địa điểm để thanh địa chỉ có dạng …/@10.8,106.6… (hoặc !3d...!4d...), copy toàn bộ URL rồi bấm "Dán link". Link rút gọn (goo.gl / maps.app.goo.gl) hoặc link tìm kiếm không có tọa độ sẽ bị cảnh báo.</p>` + bad.map(x => `<div class="flex items-center justify-between gap-2 py-1 border-t border-sky-100"><span class="truncate">${escapeHTML(x.name)}</span><span class="shrink-0 flex gap-1"><a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.name + ' ' + x.address)}" class="px-2 py-1 rounded-lg bg-white border border-sky-300 text-sky-900 font-bold">Mở Maps</a><button onclick="promptSetStoreCoords('${x.id}')" class="px-2 py-1 rounded-lg bg-sky-700 text-white font-bold">Dán link</button></span></div>`).join('') : '';
         }
       } catch (e) {}
     }
@@ -3574,6 +4032,10 @@
     }
 
     function saveCheckinEntry(event) {
+      const _stId = document.getElementById('checkinStoreSelect')?.value || '';
+      const _dt = document.getElementById('checkinDateTime')?.value || '';
+      const _co = document.getElementById('checkoutDateTime')?.value || '';
+      opsLogAction('saveCheckinEntry', { storeId: _stId, hasCheckinDt: Boolean(_dt), hasCheckoutDt: Boolean(_co), crowd: document.getElementById('checkinCrowdActual')?.value, socket: document.getElementById('checkinSocketActual')?.value });
       event.preventDefault();
       const storeId = document.getElementById('checkinStoreSelect').value;
       const store = getEnrichedStores().find(s => s.id === storeId);
@@ -3631,6 +4093,8 @@
     }
 
     function deleteJournalEntry(entryId) {
+      const _target = Array.isArray(state.journal) ? state.journal.find(x => x.id === entryId) : null;
+      opsLogAction('deleteJournalEntry', { entryId, storeId: _target?.storeId || null, foundInJournal: Boolean(_target) });
       const nowMs = Date.now();
       state.journal = state.journal.filter(item => item.id !== entryId);
       state.deletedIds[entryId] = nowMs;
@@ -3643,6 +4107,8 @@
     }
 
     function checkoutJournalEntry(entryId) {
+      const _target = Array.isArray(state.journal) ? state.journal.find(x => x.id === entryId) : null;
+      opsLogAction('checkoutJournalEntry', { entryId, storeId: _target?.storeId || null, hadCheckout: Boolean(_target?.checkoutAtMs) });
       const idx = state.journal.findIndex(item => item.id === entryId);
       if (idx === -1) return;
       const nowMs = Date.now();
@@ -3868,6 +4334,7 @@
       if (!file) return;
       const modeEl = document.querySelector('input[name="restoreMode"]:checked');
       const mode = modeEl ? modeEl.value : 'merge';
+      opsLogAction('importBackupData:start', { fileName: file.name, sizeKB: Math.round(file.size / 1024), mode });
       opsLog('info', 'BACKUP', 'Nạp backup', `file=${file.name} ${Math.round(file.size / 1024)}KB che do=${mode}`);
 
       const reader = new FileReader();
@@ -3893,6 +4360,7 @@
             );
           }
 
+          opsLogAction('importBackupData:parsed', { mode, schemaVersion: parsed.schemaVersion || 1, deviceId: parsed.deviceId || 'unknown', exportedAtMs: parsed.exportedAtMs || null, journalIn: Array.isArray(parsed.journal) ? parsed.journal.length : 0, archiveIn: Array.isArray(parsed.archive30d) ? parsed.archive30d.length : 0, deletedIn: parsed.deletedIds ? Object.keys(parsed.deletedIds).length : 0 });
           const incomingJournal = Array.isArray(parsed.journal) ? parsed.journal : [];
           const incomingArchive = Array.isArray(parsed.archive30d) ? parsed.archive30d : [];
           const incomingDeleted = (parsed.deletedIds && typeof parsed.deletedIds === 'object') ? parsed.deletedIds : {};
@@ -4292,24 +4760,29 @@
       liveClockTimer = setInterval(updateRealtimeClock, 1000);
     });
   </script>
-  <!-- TRANG NHẬT KÝ VẬN HÀNH (tách riêng khỏi trang chính) -->
+  <!-- TRANG NHẬT KÝ VẬN HÀNH & CHẨN ĐOÁN LỖI -->
   <div id="opsLogPage" class="hidden fixed inset-0 z-[70] bg-hl-cream overflow-y-auto">
     <div class="sticky top-0 bg-hl-red text-white px-4 py-3 flex items-center justify-between gap-2 shadow-md">
       <button onclick="closeOpsLogPage()" class="text-sm font-bold bg-white/15 rounded-xl px-3 py-1.5">← Quay lại</button>
-      <h2 class="text-sm font-extrabold">📒 Nhật ký vận hành</h2>
+      <h2 class="text-sm font-extrabold">📒 Nhật ký vận hành &amp; Debug</h2>
       <span class="w-16"></span>
     </div>
     <div class="max-w-lg mx-auto p-3 space-y-2.5">
-      <p class="text-[11px] text-hl-brown/80">Lưu ngay trên máy (miễn phí), không nằm trong file Backup. Tối đa 500 dòng gần nhất. Khi gặp lỗi: bấm "Sao chép" rồi dán cho Claude.</p>
+      <div class="bg-white rounded-xl p-2.5 border border-hl-brown/15 space-y-1">
+        <p id="opsLogMeta" class="text-[11px] font-bold text-hl-brown break-all"></p>
+        <p class="text-[11px] text-hl-brown/75">Vòng đệm 300 dòng gần nhất + stack lỗi + snapshot trạng thái + kích thước màn hình. Lưu trên máy, không nằm trong file Backup. Rà nhanh nếu sau này có token/thông tin riêng tư trước khi gửi.</p>
+      </div>
       <div class="flex flex-wrap gap-2">
         <button id="opsFilter_all" onclick="setOpsFilter('all')" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Tất cả</button>
         <button id="opsFilter_err" onclick="setOpsFilter('err')" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Cảnh báo + Lỗi</button>
-        <button onclick="copyOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-brown text-white">📋 Sao chép</button>
-        <button onclick="downloadOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-sand text-hl-brown">⬇ Tải .txt</button>
+        <button onclick="copyOpsLog(false)" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-red text-white shadow-xs">📋 Copy Full Log</button>
+        <button onclick="copyOpsLog(true)" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-brown text-white">⚠️ Copy Lỗi/Cảnh báo</button>
+        <button onclick="downloadOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">⬇ Tải .txt</button>
+        <button onclick="downloadOpsLogJson()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-300">⬇ Tải .json</button>
         <button onclick="clearOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200">🗑 Xóa</button>
       </div>
       <p id="opsLogCount" class="text-[11px] font-semibold text-hl-brown/70"></p>
-      <div id="opsLogList" class="font-mono text-[11px] leading-snug space-y-1 pb-10"></div>
+      <div id="opsLogList" class="font-mono text-[11px] leading-snug space-y-1.5 pb-12"></div>
     </div>
   </div>
 </body>
