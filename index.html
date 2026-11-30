@@ -303,6 +303,22 @@
 
     <!-- ==================== TAB 3: CÀI ĐẶT & ĐỒNG BỘ THIẾT BỊ ==================== -->
     <section id="tabSettings" class="hidden space-y-4 pb-6">
+      <div class="bg-slate-50 rounded-2xl p-4 border border-slate-300 shadow-sm space-y-2">
+        <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5"><span>📒</span><span>Nhật ký vận hành &amp; lỗi</span></h2>
+        <p class="text-xs text-slate-700">Ghi lại thao tác, lỗi, kết quả "Tìm", gọi bản đồ… kèm giờ thực tế để dễ tìm nguyên nhân khi có sự cố.</p>
+        <button onclick="openOpsLogPage()" class="bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl">Mở nhật ký vận hành</button>
+      </div>
+
+      <div class="bg-sky-50 rounded-2xl p-4 border border-sky-300 shadow-sm space-y-2.5">
+        <h2 class="text-sm font-extrabold text-sky-900 flex items-center gap-1.5"><span>🧭</span><span>Kiểm tra tọa độ &amp; khoảng cách</span></h2>
+        <p class="text-xs text-sky-900/80">Dùng khi nhiều quán hiện cùng một số km. Bấm "Tìm" trước để có vị trí của bạn.</p>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="runCoordDiagnostic()" class="bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-xl">Kiểm tra</button>
+          <button onclick="relocateSuspiciousStores()" class="bg-white border border-sky-300 text-sky-900 text-xs font-bold px-3 py-2 rounded-xl">Định vị lại quán nghi sai</button>
+        </div>
+        <p id="coordDiagOutput" class="text-xs text-sky-950 leading-relaxed"></p>
+      </div>
+
       <div class="bg-amber-50 rounded-2xl p-4 border border-amber-300 shadow-sm space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-extrabold text-amber-950 flex items-center gap-1.5">
@@ -967,6 +983,97 @@
     <span id="toastText">Đã lưu thành công</span>
   </div>
 
+  <script>
+    /* ===== NHẬT KÝ VẬN HÀNH (OPS LOG) =====
+       - Lưu trong localStorage riêng (khóa ct_ops_log_v1): miễn phí, nằm trên máy, KHÔNG nằm trong file Backup.
+       - Vòng đệm tối đa 500 dòng, mỗi dòng cắt ngắn => thường < 100 KB.
+       - Không ghi nội dung gõ vào ô tìm kiếm; vị trí của bạn chỉ ghi làm tròn ~100 m. */
+    const OPS_LOG_KEY = 'ct_ops_log_v1', OPS_LOG_MAX = 500;
+    let opsLogBuf = null, opsLogTimer = null, opsLogFilter = 'all';
+    function opsLogLoad() {
+      if (opsLogBuf) return opsLogBuf;
+      try { const raw = JSON.parse(window.localStorage.getItem(OPS_LOG_KEY) || '[]'); opsLogBuf = Array.isArray(raw) ? raw : []; } catch (e) { opsLogBuf = []; }
+      return opsLogBuf;
+    }
+    function opsLogFlush() {
+      clearTimeout(opsLogTimer); opsLogTimer = null;
+      try { window.localStorage.setItem(OPS_LOG_KEY, JSON.stringify(opsLogLoad())); } catch (e) { /* bộ nhớ đầy/bị chặn: giữ trong RAM */ }
+    }
+    function opsLog(level, cat, msg, data) {
+      try {
+        const buf = opsLogLoad();
+        let d = '';
+        if (data !== undefined) { try { d = typeof data === 'string' ? data : JSON.stringify(data); } catch (e) { d = String(data); } }
+        buf.push({ t: Date.now(), l: level, c: cat, m: String(msg).slice(0, 200), d: d.slice(0, 300) });
+        if (buf.length > OPS_LOG_MAX) buf.splice(0, buf.length - OPS_LOG_MAX);
+        if (!opsLogTimer) opsLogTimer = setTimeout(opsLogFlush, 600);
+        const page = document.getElementById('opsLogPage');
+        if (page && !page.classList.contains('hidden')) renderOpsLog();
+      } catch (e) {}
+    }
+    function opsFmtTime(ms) {
+      const d = new Date(ms), p = (n, w = 2) => String(n).padStart(w, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+    }
+    function opsLogToText() {
+      const off = -new Date().getTimezoneOffset(), sign = off >= 0 ? '+' : '-', a = Math.abs(off);
+      const head = `Coffee Tracking - Nhật ký vận hành | phiên bản ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : '?'} | giờ máy UTC${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')} | xuất lúc ${opsFmtTime(Date.now())}\nUA: ${navigator.userAgent}\n` + '-'.repeat(60) + '\n';
+      return head + opsLogLoad().map(e => `${opsFmtTime(e.t)} [${String(e.l).toUpperCase()}] ${e.c}: ${e.m}${e.d ? ' | ' + e.d : ''}`).join('\n');
+    }
+    function renderOpsLog() {
+      const list = document.getElementById('opsLogList'); if (!list) return;
+      const all = opsLogLoad();
+      const rows = (opsLogFilter === 'err' ? all.filter(e => e.l !== 'info') : all).slice(-200).reverse();
+      const esc = x => String(x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+      list.innerHTML = rows.length ? rows.map(e => {
+        const col = e.l === 'error' ? 'text-red-700 bg-red-50' : e.l === 'warn' ? 'text-amber-800 bg-amber-50' : 'text-slate-700';
+        return `<div class="px-2 py-1 rounded ${col} break-words"><span class="opacity-60">${esc(opsFmtTime(e.t))}</span> <b>${esc(e.c)}</b> ${esc(e.m)}${e.d ? `<div class="opacity-70">${esc(e.d)}</div>` : ''}</div>`;
+      }).join('') : '<p class="text-xs text-slate-500 p-3">Chưa có dòng nào.</p>';
+      const cnt = document.getElementById('opsLogCount');
+      if (cnt) cnt.textContent = `${all.length} dòng (hiện ${rows.length}) • ${Math.round(JSON.stringify(all).length / 1024)} KB`;
+      ['all', 'err'].forEach(k => { const b = document.getElementById('opsFilter_' + k); if (b) b.className = 'text-xs font-bold px-3 py-1.5 rounded-xl border ' + (opsLogFilter === k ? 'bg-hl-brown text-white border-hl-brown' : 'bg-white text-hl-brown border-hl-brown/20'); });
+    }
+    function openOpsLogPage() { document.getElementById('opsLogPage').classList.remove('hidden'); renderOpsLog(); }
+    function closeOpsLogPage() { document.getElementById('opsLogPage').classList.add('hidden'); }
+    function setOpsFilter(k) { opsLogFilter = k; renderOpsLog(); }
+    function clearOpsLog() { if (!confirm('Xóa toàn bộ nhật ký vận hành?')) return; opsLogBuf = []; opsLogFlush(); renderOpsLog(); }
+    async function copyOpsLog() {
+      try { await navigator.clipboard.writeText(opsLogToText()); showToast('Đã sao chép nhật ký — dán gửi cho Claude.'); }
+      catch (e) { showToast('Không sao chép được, hãy dùng "Tải .txt".'); }
+    }
+    function downloadOpsLog() {
+      try {
+        const url = URL.createObjectURL(new Blob([opsLogToText()], { type: 'text/plain;charset=utf-8' }));
+        const a = document.createElement('a'); a.href = url; a.download = `coffee-tracking-nhat-ky-van-hanh-${new Date().toISOString().slice(0, 10)}.txt`;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) { showToast('Không tải được file.'); }
+    }
+    window.addEventListener('error', ev => opsLog('error', 'LOI-JS', ev.message || 'error', `${(ev.filename || '').split('/').pop()}:${ev.lineno}:${ev.colno}`));
+    window.addEventListener('unhandledrejection', ev => opsLog('error', 'LOI-PROMISE', (ev.reason && ev.reason.message) || String(ev.reason || 'rejection')));
+    window.addEventListener('online', () => opsLog('info', 'MANG', 'Có mạng trở lại'));
+    window.addEventListener('offline', () => opsLog('warn', 'MANG', 'Mất mạng'));
+    window.addEventListener('pagehide', opsLogFlush);
+    document.addEventListener('visibilitychange', () => { opsLog('info', 'APP', document.visibilityState === 'hidden' ? 'Ẩn app / chuyển ứng dụng' : 'Quay lại app'); if (document.visibilityState === 'hidden') opsLogFlush(); });
+    document.addEventListener('click', ev => {
+      try {
+        const el = ev.target && ev.target.closest ? ev.target.closest('button,a,label,select,[onclick]') : null;
+        if (!el || el.closest('#opsLogPage')) return;
+        const fn = ((el.getAttribute('onclick') || '').match(/^\s*([A-Za-z_$][\w$.]*)/) || [])[1] || '';
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        opsLog('info', 'BAM', `${el.tagName.toLowerCase()} "${txt}"`, fn ? 'ham=' + fn : undefined);
+      } catch (e) {}
+    }, true);
+    document.addEventListener('change', ev => {
+      try {
+        const el = ev.target; if (!el || el.closest('#opsLogPage')) return;
+        if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') opsLog('info', 'DOI', `${el.tagName.toLowerCase()}#${el.id || el.name || ''}`, el.type === 'checkbox' ? String(el.checked) : String(el.value).slice(0, 40));
+      } catch (e) {}
+    }, true);
+    let opsSearchTimer = null;
+    document.addEventListener('input', ev => {
+      if (ev.target && ev.target.id === 'searchInput') { clearTimeout(opsSearchTimer); opsSearchTimer = setTimeout(() => opsLog('info', 'TIM-KIEM', 'Gõ ô tìm kiếm', 'do dai=' + String(ev.target.value || '').length), 800); }
+    }, true);
+  </script>
   <script>
     const DEFAULT_STORES = [
       {
@@ -1788,6 +1895,7 @@
         window.localStorage.setItem(key, JSON.stringify(value));
         return true;
       } catch (err) {
+        opsLog('error', 'LUU', 'Lỗi ghi localStorage', `${key} ${err && err.name}`);
         showBanner('warning', 'Trình duyệt đang chặn lưu tự động', 'Bạn đang dùng Tab ẩn danh hoặc bộ nhớ đầy. Hãy dùng nút "Xuất Backup (.json)" để lưu dữ liệu.');
         return false;
       }
@@ -2033,6 +2141,25 @@
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
+    const APP_VERSION = 'v38';
+    // Nhiều quán khác nhau mà trùng y hệt một tọa độ (>=3 quán) => gần như chắc chắn tọa độ gán sai (ví dụ cùng 9.1 km).
+    function coordKey(s) { return s.lat.toFixed(4) + ',' + s.lng.toFixed(4); }
+    function getCoordCounts() {
+      const counts = {};
+      getAllBaseStores().forEach(s => { if (hasRealCoords(s)) { const k = coordKey(s); counts[k] = (counts[k] || 0) + 1; } });
+      return counts;
+    }
+    function isCoordSuspicious(s, counts) { return !hasRealCoords(s) || Boolean(s.coordSuspect) || (counts[coordKey(s)] || 0) >= 3; }
+    function runCoordDiagnostic() {
+      const out = document.getElementById('coordDiagOutput'); if (!out) return;
+      const all = getAllBaseStores(), counts = getCoordCounts();
+      const noCoord = all.filter(s => !hasRealCoords(s)).length;
+      const dup = all.filter(s => hasRealCoords(s) && counts[coordKey(s)] >= 3).length;
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+      const loc = state.userLocation ? `${state.userLocation.lat.toFixed(5)}, ${state.userLocation.lng.toFixed(5)} (sai số ±${Math.round(state.userLocation.acc || 0)} m)` : 'chưa có — hãy bấm "Tìm" trước';
+      out.innerHTML = `Phiên bản đang chạy: <b>${APP_VERSION}</b><br>Vị trí của bạn: ${loc}<br>Tổng quán: <b>${all.length}</b> • chưa có tọa độ thật: <b>${noCoord}</b> • nghi trùng tọa độ: <b>${dup}</b><br>Tọa độ trùng nhiều nhất: ${top ? `${top[0]} (${top[1]} quán)` : '—'}`;
+    }
+    function relocateSuspiciousStores() { geocodeState.tried = new Set(); geocodePendingStores(); }
     function parseLatLngFromText(text) {
       let t = String(text || ''); try { t = decodeURIComponent(t.replace(/%(?![0-9a-fA-F]{2})/g, '%25')); } catch (e) {}
       const pats = [
@@ -2054,7 +2181,7 @@
       if (!txt) return;
       const c = parseLatLngFromText(txt);
       if (!c) { showToast('Không đọc được tọa độ. Link rút gọn (goo.gl) không dùng được — hãy mở link rồi copy lại link đầy đủ.'); return; }
-      st.lat = c.lat; st.lng = c.lng; st.geoSource = 'manual';
+      st.lat = c.lat; st.lng = c.lng; st.geoSource = 'manual'; delete st.coordSuspect;
       safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
       renderStoreList(); showToast('Đã lưu vị trí quán.');
     }
@@ -2069,13 +2196,16 @@
     }
     async function geocodePendingStores() {
       if (geocodeState.running || typeof fetch !== 'function') return;
-      const pending = (state.customStores || []).filter(s => !hasRealCoords(s) && !geocodeState.tried.has(s.id) && String(s.address || '').trim());
+      const cc = getCoordCounts();
+      const pending = (state.customStores || []).filter(s => isCoordSuspicious(s, cc) && !geocodeState.tried.has(s.id) && String(s.address || '').trim());
       if (!pending.length) return;
       geocodeState.running = true;
+      opsLog('info', 'GEO', 'Bắt đầu định vị theo địa chỉ', `soquan=${pending.length}`);
       showToast(`Đang định vị ${pending.length} quán chưa có tọa độ (khoảng ${Math.ceil(pending.length * 1.2)} giây)...`);
       let ok = 0, sinceSave = 0;
       for (const st of pending) {
         geocodeState.tried.add(st.id);
+        let found = false;
         for (const q of buildGeocodeQueries(st)) {
           try {
             const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=vn&accept-language=vi&q=' + encodeURIComponent(q));
@@ -2083,16 +2213,19 @@
             if (Array.isArray(arr) && arr[0]) {
               const lat = parseFloat(arr[0].lat), lng = parseFloat(arr[0].lon);
               // chỉ nhận kết quả trong vùng TP.HCM mở rộng, tránh trúng nhầm tỉnh khác
-              if (lat > 10.3 && lat < 11.3 && lng > 106.2 && lng < 107.2) { st.lat = lat; st.lng = lng; st.geoSource = 'osm'; ok++; sinceSave++; break; }
+              if (lat > 10.3 && lat < 11.3 && lng > 106.2 && lng < 107.2) { st.lat = lat; st.lng = lng; st.geoSource = 'osm'; delete st.coordSuspect; ok++; sinceSave++; found = true; break; }
             }
           } catch (e) { /* bỏ qua, thử cách khác */ }
           await new Promise(r => setTimeout(r, 1100)); // Nominatim: tối đa 1 yêu cầu/giây
         }
+        opsLog(found ? 'info' : 'warn', 'GEO', found ? 'Định vị được' : 'Không định vị được', `${st.name} | ${String(st.address || '').slice(0, 60)}`);
+        if (!found && hasRealCoords(st)) { st.coordSuspect = true; sinceSave++; } // giữ cờ nghi sai để không tin lại tọa độ trùng
         if (sinceSave >= 5) { safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores); sinceSave = 0; renderStoreList(); }
         await new Promise(r => setTimeout(r, 1100));
       }
       if (sinceSave > 0) safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
       geocodeState.running = false;
+      opsLog('info', 'GEO', 'Kết thúc định vị', `duoc=${ok}/${pending.length}`);
       renderStoreList();
       showToast(`Đã định vị ${ok}/${pending.length} quán. Quán chưa định vị được: bấm "chưa có vị trí" trên thẻ để dán link Maps.`);
     }
@@ -2108,7 +2241,7 @@
     async function fetchRoadDistancesFor(storeList) {
       const loc = state.userLocation;
       if (!loc || roadCache.busy || typeof fetch !== 'function') return;
-      const todo = storeList.filter(s => hasRealCoords(s) && !(s.id in roadCache.map) && !roadCache.tried.has(s.id)).slice(0, 80);
+      const todo = storeList.filter(s => !s.distanceUnknown && !(s.id in roadCache.map) && !roadCache.tried.has(s.id)).slice(0, 80);
       if (!todo.length) return;
       const cache = roadCache;
       cache.busy = true;
@@ -2117,16 +2250,20 @@
       const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
       const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 10000);
       let gotAny = false;
+      const t0 = Date.now(); let httpStatus = '-', osrmCode = '-', errMsg = '';
       try {
         const res = await fetch(`${OSRM_TABLE_URL}${coords}?sources=0&annotations=distance`, ctrl ? { signal: ctrl.signal } : undefined);
+        httpStatus = res.status;
         const data = await res.json();
+        osrmCode = data && data.code;
         if (data && data.code === 'Ok' && data.distances && data.distances[0]) {
           data.distances[0].forEach((m, i) => {
             if (i > 0 && typeof m === 'number' && m > 0) { cache.map[todo[i - 1].id] = m / 1000; gotAny = true; }
           });
         }
-      } catch (e) { /* mạng lỗi/quá hạn: giữ ước lượng */ }
+      } catch (e) { errMsg = (e && e.name === 'AbortError') ? 'qua han 10s' : String(e && e.message || e); }
       clearTimeout(timer);
+      opsLog(gotAny ? 'info' : 'warn', 'OSRM', gotAny ? 'Lấy quãng đường thật OK' : 'Không lấy được quãng đường thật', `quan=${todo.length} http=${httpStatus} code=${osrmCode} ${Date.now() - t0}ms ${errMsg}`);
       cache.busy = false;
       if (cache !== roadCache) return; // vị trí đã đổi trong lúc chờ
       if (gotAny) renderStoreList();
@@ -2140,6 +2277,7 @@
 
     function getEnrichedStores() {
       const canonicalDisplayMap = new Map();
+      const coordCounts = getCoordCounts();
       const rawEnriched = getAllBaseStores().map(store => {
         const socketOverride = state.socketOverrides[store.id];
         const customName = state.nameOverrides[store.id];
@@ -2155,7 +2293,7 @@
           canonicalDisplayMap.set(brandKey, hasCustomBrand ? rawBrand : formatBrandDisplayTitle(rawBrand));
         }
 
-        const coordsOk = hasRealCoords(store);
+        const coordsOk = !isCoordSuspicious(store, coordCounts);
         const straightKm = (state.userLocation && coordsOk) ? calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng) : null;
         const roadKm = (state.userLocation && coordsOk && roadCache.map[store.id] !== undefined) ? roadCache.map[store.id] : null;
         const distance = straightKm === null ? null : (roadKm !== null ? roadKm : straightKm * ROAD_FACTOR);
@@ -2957,23 +3095,30 @@
       if (currentKeyword) {
         window.open(buildGoogleMapsSearchUrl(currentKeyword, state.userLocation), '_blank', 'noopener,noreferrer');
       }
-      if (!navigator.geolocation) return;
+      opsLog('info', 'TIM', 'Bấm Tìm', currentKeyword ? 'co tu khoa (mo Maps)' : 'khong tu khoa');
+      if (!navigator.geolocation) { opsLog('warn', 'TIM', 'Trình duyệt không hỗ trợ định vị'); return; }
       const btnText = document.getElementById('gpsBtnText');
       btnText.textContent = 'Đang tìm...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           btnText.textContent = 'Tìm ✓';
-          const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          const next = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
           const moved = !state.userLocation || calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, next.lat, next.lng) > 0.15;
           state.userLocation = next;
           if (moved) resetRoadCache(); else roadCache.tried = new Set(); // bấm lại: thử lấy lại các quán chưa có số thật
           state.sortByDistance = true;
           resetStorePage();
           renderStoreList();
+          try {
+            const cc = getCoordCounts(), all = getAllBaseStores();
+            const top = Object.entries(cc).sort((a, b) => b[1] - a[1])[0];
+            opsLog('info', 'TIM', 'Đã có vị trí', `vitri=${next.lat.toFixed(3)},${next.lng.toFixed(3)} saiso=${Math.round(next.acc || 0)}m quan=${all.length} chuacotoado=${all.filter(s => !hasRealCoords(s)).length} nghitrung=${all.filter(s => hasRealCoords(s) && cc[coordKey(s)] >= 3).length} trungnhieunhat=${top ? top[0] + 'x' + top[1] : '-'}`);
+          } catch (e) {}
           geocodePendingStores();
         },
         (err) => {
           btnText.textContent = 'Tìm ✓';
+          opsLog('warn', 'TIM', 'Không lấy được vị trí', err ? `code=${err.code} ${err.message || ''}` : '');
           showToast(err && err.code === 1 ? 'Chưa cấp quyền vị trí cho trình duyệt nên không sắp xếp được.' : 'Không lấy được vị trí, thử lại ở nơi thoáng hơn.');
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
@@ -3139,7 +3284,7 @@
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-brown/10 text-hl-brown">${escapeHTML(store.brand)}</span>
                 <button type="button" onclick="openEditStoreAreaModal(event, '${store.id}')" title="Bấm để sửa khu vực hiển thị" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown hover:bg-hl-brown/15 border border-dashed border-hl-brown/25">${escapeHTML(store.area)} ✏️</button>${renderStoreGroupChips(store.brandKey)}
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.sizeBadgeClass}">${store.sizeLabel}</span>
-                ${(store.distanceKm === null && store.distanceUnknown && state.userLocation) ? `<span onclick="promptSetStoreCoords('${store.id}')" title="Quán chưa có tọa độ thật nên chưa tính được khoảng cách. Bấm để dán link Google Maps." class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer">📍 chưa có vị trí</span>` : ''}
+                ${(store.distanceKm === null && store.distanceUnknown && state.userLocation) ? `<span onclick="promptSetStoreCoords('${store.id}')" title="Tọa độ quán chưa có hoặc nghi sai (trùng nhiều quán) nên chưa tính được khoảng cách. Bấm để dán link Google Maps." class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer">📍 chưa có vị trí</span>` : ''}
                 ${store.distanceKm !== null ? `<span title="${store.distanceIsRoad ? 'Quãng đường đi thực tế' : 'Ước lượng (đường chim bay x 1.3), đang chờ quãng đường thực tế'}" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-red/10 text-hl-red">📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km</span>` : ''}
                 ${visitCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">✓ Đã đi ${visitCount}x</span>` : ''}
               </div>
@@ -3498,6 +3643,7 @@
     }
 
     function exportBackupData(notifySyncHint = false) {
+      opsLog('info', 'BACKUP', 'Xuất backup');
       try {
         const filename = `coffee-tracking-backup-v2-${new Date().toISOString().slice(0, 10)}.json`;
         triggerFileDownload(new Blob([JSON.stringify(createBackupPayload(), null, 2)], { type: 'application/json' }), filename);
@@ -3508,6 +3654,7 @@
     }
 
     async function shareOrExportBackup() {
+      opsLog('info', 'BACKUP', 'Chia sẻ/xuất backup');
       const filename = `coffee-tracking-backup-v2-${new Date().toISOString().slice(0, 10)}.json`;
       const blob = new Blob([JSON.stringify(createBackupPayload(), null, 2)], { type: 'application/json' });
       try {
@@ -3556,6 +3703,7 @@
       if (!file) return;
       const modeEl = document.querySelector('input[name="restoreMode"]:checked');
       const mode = modeEl ? modeEl.value : 'merge';
+      opsLog('info', 'BACKUP', 'Nạp backup', `file=${file.name} ${Math.round(file.size / 1024)}KB che do=${mode}`);
 
       const reader = new FileReader();
       reader.onload = function(e) {
@@ -3669,6 +3817,7 @@
             : `Đã đồng bộ thành công (${state.journal.length} mục còn hạn, ${state.archive30d.length} mục lưu trữ)!`
           );
         } catch (err) {
+          opsLog('error', 'BACKUP', 'Nạp backup thất bại', String(err && err.message || err));
           showBanner('error', 'File Backup không hợp lệ', 'Vui lòng chọn đúng file .json từ Coffee Tracking.');
         } finally {
           event.target.value = '';
@@ -3678,6 +3827,7 @@
     }
 
     function switchTab(tabName) {
+      opsLog('info', 'TAB', 'Chuyển tab', tabName);
       state.activeTab = tabName;
       document.getElementById('tabExplore').classList.toggle('hidden', tabName !== 'explore');
       document.getElementById('tabJournal').classList.toggle('hidden', tabName !== 'journal');
@@ -3898,6 +4048,7 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       const nowMs = Date.now();
+      setTimeout(() => { try { opsLog('info', 'APP', 'Mở app', `${APP_VERSION} quan=${getAllBaseStores().length} man=${window.innerWidth}x${window.innerHeight} luutru=${isStorageAvailable()} mang=${navigator.onLine} UA=${navigator.userAgent.slice(0, 80)}`); } catch (e) {} }, 0);
       state.deviceId = getOrCreateDeviceId();
       const devDisplay = document.getElementById('settingsDeviceIdDisplay');
       if (devDisplay) devDisplay.textContent = state.deviceId;
@@ -3969,5 +4120,25 @@
       liveClockTimer = setInterval(updateRealtimeClock, 1000);
     });
   </script>
+  <!-- TRANG NHẬT KÝ VẬN HÀNH (tách riêng khỏi trang chính) -->
+  <div id="opsLogPage" class="hidden fixed inset-0 z-[70] bg-hl-cream overflow-y-auto">
+    <div class="sticky top-0 bg-hl-red text-white px-4 py-3 flex items-center justify-between gap-2 shadow-md">
+      <button onclick="closeOpsLogPage()" class="text-sm font-bold bg-white/15 rounded-xl px-3 py-1.5">← Quay lại</button>
+      <h2 class="text-sm font-extrabold">📒 Nhật ký vận hành</h2>
+      <span class="w-16"></span>
+    </div>
+    <div class="max-w-lg mx-auto p-3 space-y-2.5">
+      <p class="text-[11px] text-hl-brown/80">Lưu ngay trên máy (miễn phí), không nằm trong file Backup. Tối đa 500 dòng gần nhất. Khi gặp lỗi: bấm "Sao chép" rồi dán cho Claude.</p>
+      <div class="flex flex-wrap gap-2">
+        <button id="opsFilter_all" onclick="setOpsFilter('all')" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Tất cả</button>
+        <button id="opsFilter_err" onclick="setOpsFilter('err')" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Cảnh báo + Lỗi</button>
+        <button onclick="copyOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-brown text-white">📋 Sao chép</button>
+        <button onclick="downloadOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-sand text-hl-brown">⬇ Tải .txt</button>
+        <button onclick="clearOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200">🗑 Xóa</button>
+      </div>
+      <p id="opsLogCount" class="text-[11px] font-semibold text-hl-brown/70"></p>
+      <div id="opsLogList" class="font-mono text-[11px] leading-snug space-y-1 pb-10"></div>
+    </div>
+  </div>
 </body>
 </html>
