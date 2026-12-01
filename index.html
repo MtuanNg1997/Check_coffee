@@ -7,6 +7,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- PWA & Favicon Logo Coffee Tracking (hiển thị chuẩn trên Chrome Android & Màn hình chính) -->
+  <link id="appFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23B22830'/%3E%3Crect x='24' y='24' width='464' height='464' rx='94' fill='none' stroke='%23FAF6F2' stroke-opacity='0.22' stroke-width='10'/%3E%3Cg fill='none' stroke='%23FAF6F2' stroke-width='26' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M144 212h184v112a64 64 0 0 1-64 64h-56a64 64 0 0 1-64-64V212z' fill='%23FAF6F2' fill-opacity='0.14'/%3E%3Cpath d='M328 232h28a44 44 0 0 1 0 88h-28'/%3E%3Cpath d='M124 416h244'/%3E%3Cpath d='M192 132v34M236 116v50M280 132v34' stroke='%23D4A359'/%3E%3C/g%3E%3C/svg%3E">
+  <link id="appAppleTouchIcon" rel="apple-touch-icon" href="">
+  <link id="appManifestLink" rel="manifest" href="">
   <title>Coffee Tracking - Tìm Quán, Giờ Vắng, Quy Mô & Ổ Cắm</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1175,7 +1179,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(52).html [v52]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(54).html [v54]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -2657,7 +2661,7 @@
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v52';
+    const APP_VERSION = 'v54';
     // Nhiều quán khác nhau mà trùng y hệt một tọa độ (>=3 quán) => gần như chắc chắn tọa độ gán sai (ví dụ cùng 9.1 km).
     function coordKey(s) { return s.lat.toFixed(4) + ',' + s.lng.toFixed(4); }
     function getCoordCounts() {
@@ -3935,6 +3939,7 @@
         st.lng = coords.lng;
         st.geoSource = sourceLabel;
         st.geoAddr = st.address;
+        st.updatedAtMs = Date.now();
         delete st.coordSuspect;
         delete st.geoTry;
         safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
@@ -6334,7 +6339,11 @@
         coordOverrides: state.coordOverrides,
         verifiedCoords: state.verifiedCoords,
         manualFlaggedCoords: state.manualFlaggedCoords,
-        customGroups: state.customGroups
+        customGroups: state.customGroups,
+        homePin: getActiveHomePin(),
+        calibratedUserLocation: (state.userLocation && typeof state.userLocation.lat === 'number')
+          ? { lat: state.userLocation.lat, lng: state.userLocation.lng, acc: state.userLocation.acc || 5 }
+          : null
       };
     }
 
@@ -6498,6 +6507,38 @@
             saveCustomGroups();
           }
 
+          // Đồng bộ mốc tọa độ chuẩn (homePin) & vị trí hiệu chuẩn từ PC/Laptop sang Android
+          if (parsed.homePin && typeof parsed.homePin.lat === 'number' && typeof parsed.homePin.lng === 'number') {
+            state.homePin = parsed.homePin;
+            safeSaveJSON(STORAGE_KEYS.HOME_PIN, state.homePin);
+          }
+
+          // Với những quán đã được xác thực từ file backup, tự động gỡ cờ báo sai cũ (nếu có) trên máy nhận
+          if (state.verifiedCoords && state.manualFlaggedCoords) {
+            for (const vId of Object.keys(state.verifiedCoords)) {
+              if (state.manualFlaggedCoords[vId]) {
+                delete state.manualFlaggedCoords[vId];
+              }
+            }
+            safeSaveJSON(STORAGE_KEYS.MANUAL_FLAGGED_COORDS, state.manualFlaggedCoords);
+          }
+
+          // Nếu Android đang không bật GPS trực tiếp ngoài đường, áp dụng mốc tọa độ chuẩn từ file Backup
+          const isLiveMobileGps = Boolean(state.userLocation && state.userLocation.acc && state.userLocation.acc <= 35 && liveGeoWatchId !== null);
+          if (!isLiveMobileGps) {
+            const calLoc = (parsed.calibratedUserLocation && typeof parsed.calibratedUserLocation.lat === 'number')
+              ? parsed.calibratedUserLocation
+              : (state.homePin && typeof state.homePin.lat === 'number' ? state.homePin : null);
+            if (calLoc) {
+              state.userLocation = { lat: calLoc.lat, lng: calLoc.lng, acc: calLoc.acc || 5, isHomePin: false, calibratedAtMs: nowMs };
+              state.sortByDistance = true;
+            }
+          }
+
+          // Xóa cache OSRM & session cũ để Android tính lại đúng số km của tọa độ mới từ Laptop ngay lập tức
+          resetRoadCache();
+          try { window.localStorage.removeItem('ct_session_v1'); } catch (e) {}
+
           rebuildVisitStatsFromEntries();
 
           // Tự động quét & chuyển các mục đã đáo hạn >= 30 ngày vào ô lưu trữ và lưu xuống ổ ngay lập tức
@@ -6515,6 +6556,11 @@
           safeSaveJSON(STORAGE_KEYS.SIZE_OVERRIDES, state.sizeOverrides);
           safeSaveJSON(STORAGE_KEYS.PINNED_STORES, state.pinnedStoreIds);
 
+          updateHomePinUi();
+          auditStoresAgainstHomePin(false);
+          updateGeoUi();
+          saveSessionSnapshot();
+
           updateJournalBadge();
           renderBrandChips();
           renderStoreList();
@@ -6522,9 +6568,11 @@
           renderRetentionUI();
           renderHiddenStoresCard();
 
+          opsLog('info', 'BACKUP', 'Hoàn tất đồng bộ tọa độ & dữ liệu', `mode=${mode} customStores=${state.customStores.length} coordOverrides=${Object.keys(state.coordOverrides || {}).length} verified=${Object.keys(state.verifiedCoords || {}).length} homePin=${state.homePin ? state.homePin.lat.toFixed(5)+','+state.homePin.lng.toFixed(5) : 'none'}`);
+
           showToast(mode === 'replace'
-            ? `Đã ghi đè & khôi phục (${state.journal.length} mục còn hạn)!`
-            : `Đã đồng bộ thành công (${state.journal.length} mục còn hạn, ${state.archive30d.length} mục lưu trữ)!`
+            ? `Đã ghi đè & đồng bộ tọa độ (${state.customStores.length} quán tự thêm, ${Object.keys(state.verifiedCoords || {}).length} quán xác thực)!`
+            : `Đã đồng bộ tọa độ & dữ liệu thành công (${Object.keys(state.verifiedCoords || {}).length} quán đã xác thực)!`
           );
         } catch (err) {
           opsLog('error', 'BACKUP', 'Nạp backup thất bại', String(err && err.message || err));
@@ -6665,8 +6713,25 @@
 
     function mergeCustomStores(existingList, incomingList) {
       const map = new Map();
-      for (const s of (existingList || [])) if (s && s.id) map.set(s.id, s);
-      for (const s of (incomingList || [])) if (s && s.id) map.set(s.id, s);
+      for (const s of (existingList || [])) {
+        if (s && s.id) map.set(s.id, s);
+      }
+      for (const s of (incomingList || [])) {
+        if (!s || !s.id) continue;
+        const prev = map.get(s.id);
+        if (!prev) {
+          map.set(s.id, s);
+        } else {
+          const prevTs = Number(prev.updatedAtMs || prev.createdAtMs || 0);
+          const incTs = Number(s.updatedAtMs || s.createdAtMs || 0);
+          // Ưu tiên bản có updatedAtMs mới hơn hoặc bản đã xác thực tọa độ (manual/verified) từ PC/Laptop
+          if (incTs >= prevTs || s.geoSource === 'verified' || s.geoSource === 'manual') {
+            map.set(s.id, { ...prev, ...s });
+          } else {
+            map.set(s.id, { ...s, ...prev });
+          }
+        }
+      }
       return Array.from(map.values());
     }
 
@@ -6851,7 +6916,98 @@
       }
     });
 
+    function initDynamicAppLogoAndManifest() {
+      try {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        // Nền đỏ Coffee Tracking bo góc
+        const r = 112;
+        ctx.fillStyle = '#B22830';
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(size - r, 0);
+        ctx.quadraticCurveTo(size, 0, size, r);
+        ctx.lineTo(size, size - r);
+        ctx.quadraticCurveTo(size, size, size - r, size);
+        ctx.lineTo(r, size);
+        ctx.quadraticCurveTo(0, size, 0, size - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Viền mảnh sang trọng
+        ctx.strokeStyle = 'rgba(250, 246, 242, 0.25)';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(24, 24, size - 48, size - 48);
+
+        // Hơi khói cà phê vàng gold
+        ctx.strokeStyle = '#D4A359';
+        ctx.lineWidth = 24;
+        ctx.lineCap = 'round';
+        [[192, 128, 168], [236, 110, 168], [280, 128, 168]].forEach(([x, y1, y2]) => {
+          ctx.beginPath();
+          ctx.moveTo(x, y1);
+          ctx.lineTo(x, y2);
+          ctx.stroke();
+        });
+
+        // Ly cà phê trắng kem
+        ctx.strokeStyle = '#FAF6F2';
+        ctx.fillStyle = 'rgba(250, 246, 242, 0.16)';
+        ctx.lineWidth = 26;
+        ctx.beginPath();
+        ctx.moveTo(144, 212);
+        ctx.lineTo(328, 212);
+        ctx.lineTo(328, 324);
+        ctx.quadraticCurveTo(328, 388, 264, 388);
+        ctx.lineTo(208, 388);
+        ctx.quadraticCurveTo(144, 388, 144, 324);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Quai ly & đĩa lót
+        ctx.beginPath();
+        ctx.arc(334, 276, 44, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(124, 418);
+        ctx.lineTo(368, 418);
+        ctx.stroke();
+
+        const pngDataUrl = canvas.toDataURL('image/png');
+        const fav = document.getElementById('appFavicon');
+        const apple = document.getElementById('appAppleTouchIcon');
+        if (fav) fav.href = pngDataUrl;
+        if (apple) apple.href = pngDataUrl;
+
+        const manifestObj = {
+          name: 'Coffee Tracking - Tìm Quán & Ổ Cắm',
+          short_name: 'Coffee Tracking',
+          start_url: location.href.split('#')[0],
+          display: 'standalone',
+          background_color: '#FAF6F2',
+          theme_color: '#B22830',
+          icons: [
+            { src: pngDataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: pngDataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestEl = document.getElementById('appManifestLink');
+        if (manifestEl) manifestEl.href = URL.createObjectURL(manifestBlob);
+      } catch (e) {}
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      initDynamicAppLogoAndManifest();
       const nowMs = Date.now();
       setTimeout(() => { try { opsLog('info', 'APP', 'Mở app', `${APP_VERSION} giaothuc=${location.protocol} quan=${getAllBaseStores().length} man=${window.innerWidth}x${window.innerHeight} luutru=${isStorageAvailable()} mang=${navigator.onLine} UA=${navigator.userAgent.slice(0, 80)}`); } catch (e) {} }, 0);
       state.deviceId = getOrCreateDeviceId();
