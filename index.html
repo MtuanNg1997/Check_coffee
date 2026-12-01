@@ -623,7 +623,7 @@
 
       <!-- Thao tác nhanh 1 chạm: Mở Maps, Tự dò, Vị trí hiện tại (so sánh) & Dán & Lưu -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        <a id="owOpenGmapsBtn" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">
+        <a id="owOpenGmapsBtn" onclick="owAwaitingMapsStoreId = overwriteModalStoreId; owLastClipTried = '';" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">
           <span>🗺️ Mở Maps</span>
         </a>
         <button type="button" id="owAutoLookupBtn" onclick="autoLookupCoordsForOverwriteModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">
@@ -722,6 +722,7 @@
             </div>
             <p id="modalDistanceRoutes" class="text-[11px] leading-snug"></p>
             <p id="modalDistanceNote" class="text-[10px] opacity-75 leading-snug"></p>
+            <p id="modalMapSyncNote" class="text-[11px] leading-snug"></p>
           </div>
         </div>
         <button onclick="closeModal('detailModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown hover:bg-hl-brown/20 shrink-0">
@@ -1195,7 +1196,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(55).html [v55]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(57).html [v57]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -2677,7 +2678,66 @@
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v55';
+    const APP_VERSION = 'v57';
+
+    // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
+    // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
+    // Tọa độ chỉ được coi là chuẩn khi lấy từ link Mở Maps (geoSource = 'open_maps') hoặc bạn dán tay ('manual').
+    const TRUSTED_GEO_SOURCES = new Set(['open_maps', 'manual', 'verified']);
+    const AUTO_GEO_SOURCES = new Set(['osm', 'auto_geocode', 'auto_unverified', 'sync_map_live_open_maps']);
+    const GEO_SRC_RANK = { open_maps: 5, manual: 4, verified: 3, auto_geocode: 2, osm: 1, auto_unverified: 1, default: 0 };
+    function isAutoGeoSource(src) { return AUTO_GEO_SOURCES.has(src); }
+    function geoSrcRank(src) { return GEO_SRC_RANK[src] || 0; }
+    function isOpenMapsSynced(store) { return Boolean(store) && store.geoSource === 'open_maps'; }
+
+    // Gộp theo thời gian: bản mới hơn thắng; bằng giờ thì nguồn đáng tin hơn thắng.
+    function mergeCoordOverrideMaps(local, incoming) {
+      const out = Object.assign({}, local || {});
+      Object.entries(incoming || {}).forEach(([id, inc]) => {
+        if (!inc || typeof inc !== 'object') return;
+        const cur = out[id];
+        if (!cur) { out[id] = inc; return; }
+        const ct = Number(cur.updatedAtMs || 0), it = Number(inc.updatedAtMs || 0);
+        if (it > ct || (it === ct && geoSrcRank(inc.geoSource) > geoSrcRank(cur.geoSource))) out[id] = inc;
+      });
+      return out;
+    }
+    function mergeStampedMaps(local, incoming, stampKey) {
+      const out = Object.assign({}, local || {});
+      Object.entries(incoming || {}).forEach(([id, inc]) => {
+        if (!inc || typeof inc !== 'object') return;
+        const cur = out[id];
+        if (!cur || Number(inc[stampKey] || 0) > Number(cur[stampKey] || 0)) out[id] = inc;
+      });
+      return out;
+    }
+
+    // Tọa độ do v55 tự đồng bộ bằng geocoder (có thể lệch >1 km, như quán Nguyễn Thị Tú) -> hạ về "chưa đối chiếu" + đưa vào Ô Sai Số.
+    function migrateAutoSyncedCoordsV56() {
+      const nowMs = Date.now();
+      let n = 0;
+      if (!state.manualFlaggedCoords || typeof state.manualFlaggedCoords !== 'object') state.manualFlaggedCoords = {};
+      if (!state.verifiedCoords || typeof state.verifiedCoords !== 'object') state.verifiedCoords = {};
+      const flag = (id, lat, lng) => {
+        delete state.verifiedCoords[id];
+        state.manualFlaggedCoords[id] = { flaggedAtMs: nowMs, shownKm: null, lat, lng, reason: 'auto_sync_v55' };
+        n++;
+      };
+      Object.entries(state.coordOverrides || {}).forEach(([id, ov]) => {
+        if (ov && ov.geoSource === 'sync_map_live_open_maps') { ov.geoSource = 'auto_unverified'; flag(id, ov.lat, ov.lng); }
+      });
+      (state.customStores || []).forEach(st => {
+        if (st && st.geoSource === 'sync_map_live_open_maps') { st.geoSource = 'auto_unverified'; flag(st.id, st.lat, st.lng); }
+      });
+      if (n > 0) {
+        safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides);
+        safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+        safeSaveJSON(STORAGE_KEYS.VERIFIED_COORDS, state.verifiedCoords);
+        safeSaveJSON(STORAGE_KEYS.MANUAL_FLAGGED_COORDS, state.manualFlaggedCoords);
+        opsLog('warn', 'MIGRATE', 'v56: hạ tọa độ tự đồng bộ v55 về chưa đối chiếu Mở Maps', `soquan=${n}`);
+      }
+      return n;
+    }
     // Nhiều quán khác nhau mà trùng y hệt một tọa độ (>=3 quán) => gần như chắc chắn tọa độ gán sai (ví dụ cùng 9.1 km).
     function coordKey(s) { return s.lat.toFixed(4) + ',' + s.lng.toFixed(4); }
     function getCoordCounts() {
@@ -2690,7 +2750,7 @@
     function isCoordSuspicious(s, counts) {
       if (!hasRealCoords(s)) return true;
       if (s.geoAddr !== undefined && s.geoAddr !== s.address) return true;                 // địa chỉ đã đổi => quét lại
-      if (s.geoSource === 'manual' && s.geoAddr === s.address) return false;              // bạn đã tự xác nhận
+      if (TRUSTED_GEO_SOURCES.has(s.geoSource) && s.geoAddr === s.address) return false;              // bạn đã tự xác nhận
       if (s.geoSource === 'osm' && s.geoAddr === s.address) return s.geoPrecision === 'area' && (s.geoV || 0) < GEO_ALGO_VERSION; // đã tra rồi; chỉ thử cải thiện mức khu vực khi có thuật toán mới
       return Boolean(s.coordSuspect) || (counts[coordKey(s)] || 0) >= 3;
     }
@@ -2884,7 +2944,7 @@
       return Boolean(state.manualFlaggedCoords && state.manualFlaggedCoords[storeId]);
     }
 
-    function verifyStoreCoord(event, storeId, silent = false) {
+    function verifyStoreCoord(event, storeId, silent = false, bulk = false) {
       if (event) event.stopPropagation();
       const found = findEditableStoreById(storeId);
       if (!found) return;
@@ -2895,6 +2955,7 @@
         lat: st.lat,
         lng: st.lng,
         verifiedAtMs: nowMs,
+        bulk: Boolean(bulk),
         name: (state.nameOverrides && state.nameOverrides[storeId]) || st.name
       };
       // Nếu quán từng bị đánh dấu sai km thì tự gỡ cờ sai khi người dùng đã xác thực xong
@@ -2909,13 +2970,14 @@
           lng: st.lng,
           baselineLat: found.defaultRaw.lat,
           baselineLng: found.defaultRaw.lng,
-          geoSource: 'verified',
+          geoSource: (st.geoSource === 'open_maps' || st.geoSource === 'manual') ? st.geoSource : (bulk ? (st.geoSource || 'default') : 'verified'),
           updatedAtMs: nowMs
         };
         safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides);
       } else {
-        st.geoSource = 'verified';
+        if (st.geoSource !== 'open_maps' && st.geoSource !== 'manual' && !bulk) st.geoSource = 'verified';
         st.geoAddr = st.address;
+        st.updatedAtMs = nowMs;
         delete st.coordSuspect;
         saveCustomStoresNow();
       }
@@ -2968,7 +3030,7 @@
       }
       if (!state.manualFlaggedCoords || typeof state.manualFlaggedCoords !== 'object') state.manualFlaggedCoords = {};
       const shownKm = (state.userLocation && hasRealCoords(st))
-        ? (roadCache.map[storeId] !== undefined ? roadCache.map[storeId] : calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, st.lat, st.lng) * ROAD_FACTOR)
+        ? (roadCacheValid(st) ? roadCache.map[storeId] : calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, st.lat, st.lng) * ROAD_FACTOR)
         : null;
       state.manualFlaggedCoords[storeId] = {
         flaggedAtMs: Date.now(),
@@ -3106,7 +3168,7 @@
       let newlyVerified = 0;
       for (const st of allStores) {
         if (!deviatedIds.has(st.id) && !isStoreCoordVerified(st.id) && hasRealCoords(st)) {
-          verifyStoreCoord(null, st.id, true);
+          verifyStoreCoord(null, st.id, true, true);
           newlyVerified++;
         }
       }
@@ -3142,7 +3204,7 @@
       // CÁCH 1: Người dùng tự xác nhận sai thực tế sau khi bấm "Tìm"
       if (manualFlag) {
         const kmNote = typeof manualFlag.shownKm === 'number' ? ` (lúc kiểm tra hiện ~${manualFlag.shownKm.toFixed(1)} km)` : '';
-        reasons.push(`[Cách 1 • Bạn đánh dấu sai thực tế] Kiểm tra thực tế thấy sai số km${kmNote}`);
+        reasons.push(manualFlag.reason === 'auto_sync_v55' ? '[Cách 1 • Tọa độ v55 tự đồng bộ] Chưa đối chiếu Mở Maps — bấm "Sửa vị trí" → Mở Maps → copy link để chuẩn hóa' : `[Cách 1 • Bạn đánh dấu sai thực tế] Kiểm tra thực tế thấy sai số km${kmNote}`);
         errorScore += 120;
       }
 
@@ -3194,10 +3256,10 @@
       }
 
       // 2e. Tọa độ máy tự đoán ở cấp phường/quận (OSM area) hoặc từng định vị lỗi
-      if (store.geoSource === 'osm' && store.geoPrecision === 'area') {
+      if (isAutoGeoSource(store.geoSource) && store.geoPrecision === 'area') {
         reasons.push('[Cách 2 • Tọa độ ước lượng tâm phường] Máy tự đoán theo tên phường/quận, chưa đúng số nhà trên Map Live');
         errorScore += 45;
-      } else if (store.geoSource === 'osm') {
+      } else if (isAutoGeoSource(store.geoSource)) {
         reasons.push('[Cách 2 • Tọa độ tự động OSM chưa đối chiếu] Nên mở Map Live kiểm tra số nhà thực tế');
         errorScore += 25;
       } else if (store.coordSuspect) {
@@ -3542,7 +3604,8 @@
     async function startSmartBatchAutoFix(onlyTop20 = false) {
       if (batchAutoFixState.running) return;
       auditStoresAgainstHomePin(false);
-      let targets = (state.deviatedStoresAudit || []).map(x => x.store);
+      let targets = (state.deviatedStoresAudit || []).map(x => x.store)
+        .filter(x => !(x.geoSource === 'auto_geocode' && hasRealCoords(x) && !isStoreManuallyFlagged(x.id)));
       if (onlyTop20) targets = targets.slice(0, 20);
       if (!targets.length) {
         showToast('✅ Không còn quán nào sai số vị trí cần sửa!');
@@ -3572,14 +3635,10 @@
         const itemSec = Math.max(0.25, (Date.now() - itemStart) / 1000);
         bs.avgSec = bs.done === 0 ? itemSec : (bs.avgSec * 0.75 + itemSec * 0.25);
 
-        if (res && res.lat && res.lng) {
+        if (res && res.lat && res.lng && res.score >= 70) {
           const prevDriftKm = hasRealCoords(st) ? calculateDistanceKm(st.lat, st.lng, res.lat, res.lng) : null;
-          const applied = applyManualCoordsToStore(st.id, { lat: res.lat, lng: res.lng }, 'sync_map_live_open_maps', true, '');
+          const applied = applyManualCoordsToStore(st.id, { lat: res.lat, lng: res.lng }, 'auto_geocode', true, '');
           if (applied) {
-            if (res.score >= 65) {
-              verifyStoreCoord(null, st.id, true);
-              bs.verified++;
-            }
             bs.fixed++;
             dirty = true;
             const driftNote = prevDriftKm !== null ? ` keolech=${prevDriftKm.toFixed(2)}km` : '';
@@ -3622,10 +3681,13 @@
         return;
       }
 
+      const _enrMap = new Map(getEnrichedStores().map(e => [e.id, e]));
       listEl.innerHTML = items.map((item, idx) => {
         const st = item.store;
-        const distBadge = item.distFromHomeKm !== null
-          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">📍 Cách hiện tại: ~${(item.distFromHomeKm * ROAD_FACTOR).toFixed(1)} km</span>`
+        const _en = _enrMap.get(st.id);
+        const _kmTxt = (_en && getStoreKmInfo(_en)) ? fmtKm(_en, true) : (item.distFromHomeKm !== null ? `~${(item.distFromHomeKm * ROAD_FACTOR).toFixed(1)} km` : '');
+        const distBadge = _kmTxt
+          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">📍 Cách hiện tại: ${_kmTxt}</span>`
           : `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-hl-red">❌ Chưa có số km</span>`;
         const sourceTag = item.isManualFlagged
           ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-hl-red text-white">🚩 Cách 1: Báo sai thực tế</span>`
@@ -3694,6 +3756,13 @@
         const hasSearchOnly = /[?&](?:q|query)=[^&]+/i.test(decoded) && !/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.test(decoded) && !/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.test(decoded);
 
         const coords = parseLatLngFromText(decoded);
+        if (coords && coords.sourceType === 'dir_viewport') {
+          return {
+            ok: false,
+            reason: 'dir_no_dest',
+            message: 'Link chỉ đường này không chứa tọa độ đích (chỉ có tâm màn hình = giữa tuyến đường, KHÔNG phải vị trí quán). Hãy đợi Google tải xong tuyến rồi copy URL đầy đủ (rất dài, có data=...!1d...!2d...) hoặc chạm vào ghim quán để URL có dạng /maps/place/...!3d...!4d... rồi copy lại.'
+          };
+        }
         if (!coords) {
           if (hasSearchOnly) {
             return {
@@ -3767,6 +3836,15 @@
 
     function parseLatLngFromText(text) {
       const t = decodeMapsUrlDeep(text);
+      // v56: link chỉ đường (/maps/dir/) -> tọa độ ĐÍCH nằm ở cặp !1d<lng>!2d<lat> CUỐI (cặp đầu là điểm xuất phát)
+      if (/\/maps\/dir\//i.test(t)) {
+        const dirPairs = [...t.matchAll(/!1d(-?\d{1,3}\.\d+)!2d(-?\d{1,2}\.\d+)/g)];
+        if (dirPairs.length > 0) {
+          const lastPair = dirPairs[dirPairs.length - 1];
+          const dLng = parseFloat(lastPair[1]), dLat = parseFloat(lastPair[2]);
+          if (Math.abs(dLat) <= 90 && Math.abs(dLng) <= 180) return { lat: dLat, lng: dLng, sourceType: 'dir_dest_data' };
+        }
+      }
       // Ưu tiên 1: Tọa độ ghim thực (!8m2!3d...!4d..., !3d...!4d... hoặc !2d...!3d...)
       const pin8mMatches = [...t.matchAll(/!8m2!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/g)];
       if (pin8mMatches.length > 0) {
@@ -3843,57 +3921,83 @@
       return '';
     }
 
+    // v56: MỘT câu truy vấn duy nhất (tên + địa chỉ) cho Mở Maps, Map Live, Đi ngay -> luôn trùng nhau
+    function getStoreMapQueryText(store) {
+      const nm = (state.nameOverrides && store.id && state.nameOverrides[store.id]) || store.name || '';
+      const addr = String(store.address || '').replace(/\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b,?/gi, '').replace(/\s+/g, ' ').trim();
+      return (nm + ' ' + addr).trim();
+    }
+
+    function buildOpenMapsPlaceSearchUrl(store) {
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(getStoreMapQueryText(store))}`;
+    }
+
+    // Map Live: đích đến là TÊN + ĐỊA CHỈ quán (đúng như Mở Maps), không dùng lat,lng đã lưu (có thể sai) nữa.
     function buildSmartMapsLiveUrl(store) {
-      const queryText = encodeURIComponent(`${store.name} ${store.address}`);
+      const dest = encodeURIComponent(getStoreMapQueryText(store));
       if (state.userLocation && typeof state.userLocation.lat === 'number') {
         const origin = `${state.userLocation.lat},${state.userLocation.lng}`;
-        const dest = hasRealCoords(store) ? `${store.lat},${store.lng}` : queryText;
         return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${dest}&travelmode=driving`;
       }
-      if (hasRealCoords(store)) {
-        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.lat},${store.lng}`)}`;
-      }
-      return `https://www.google.com/maps/search/?api=1&query=${queryText}`;
+      return buildOpenMapsPlaceSearchUrl(store);
     }
 
-    // ==================== v55: ĐỒNG BỘ BIỂU ĐỒ GIỜ + MAP LIVE + MỞ MAPS ====================
-    function buildOpenMapsPlaceSearchUrl(store) {
-      const customName = (state.nameOverrides && state.nameOverrides[store.id]) || store.name || '';
-      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((customName + ' ' + (store.address || '')).trim())}`;
+    // Mở Maps -> copy link -> quay lại app: tự dán link vừa copy vào ô tọa độ để bạn kiểm tra & lưu.
+    let owAwaitingMapsStoreId = null;
+    let owLastClipTried = '';
+
+    function syncStoreFromOpenMaps(storeId) {
+      const found = findEditableStoreById(storeId);
+      if (!found) return;
+      closeModal('detailModal');
+      openOverwriteCoordsModal(storeId);
+      owAwaitingMapsStoreId = storeId;
+      owLastClipTried = '';
+      window.open(buildOpenMapsPlaceSearchUrl(found.store), '_blank', 'noopener,noreferrer');
+      showToast('Đã mở Maps: chạm đúng quán → copy URL → quay lại app, link sẽ tự dán.');
+      opsLog('info', 'SYNC-MAP', 'Bắt đầu đồng bộ theo Mở Maps', `quan=${found.store.name}`);
     }
 
-    async function checkAndSyncStoreMapConsistency(store, autoRepair = false) {
-      if (!store) return { synced: true, driftKm: 0 };
-      const best = await resolveBestCoordsForStoreAuto(store);
-      if (!best || !best.lat || !best.lng) {
-        return { synced: !isCoordSuspicious(store, getCoordCounts()), driftKm: null, reason: 'Chưa đối chiếu được POI từ địa chỉ Mở Maps' };
-      }
-      const driftKm = hasRealCoords(store) ? calculateDistanceKm(store.lat, store.lng, best.lat, best.lng) : 999;
-      const isDesynced = driftKm > 0.15; // Lệch > 150m giữa tọa độ Map Live/Biểu đồ giờ và địa chỉ Mở Maps
-      if (isDesynced && autoRepair && best.score >= 55) {
-        applyManualCoordsToStore(store.id, { lat: best.lat, lng: best.lng }, 'sync_map_live_open_maps', true, '');
-        if (best.score >= 65) verifyStoreCoord(null, store.id, true);
-        opsLog('info', 'SYNC-MAP', 'Tự động đồng bộ Map Live = Mở Maps = Biểu đồ giờ', `quan=${store.name} lech_cu=${driftKm.toFixed(2)}km`);
-        return { synced: true, repaired: true, driftKm, newCoords: { lat: best.lat, lng: best.lng } };
-      }
-      return { synced: !isDesynced, repaired: false, driftKm, suggestedCoords: { lat: best.lat, lng: best.lng }, score: best.score };
+    // v57: KHÔNG gọi readText() khi chưa được cấp quyền -> hết bảng "Xem văn bản và hình ảnh đã sao chép".
+    // Chỉ đọc clipboard khi quyền đã 'granted' (không bao giờ tự bật hộp thoại), chỉ 1 lần mỗi lần quay lại,
+    // và tự tắt chế độ chờ khi đóng bảng tọa độ. Nếu chưa có quyền: chỉ nhắc dán tay (không hỏi quyền).
+    let owClipBusy = false;
+    let owClipHintShown = false;
+    async function tryAutoCaptureMapsClipboard() {
+      const modal = document.getElementById('overwriteCoordsModal');
+      if (!modal || modal.classList.contains('hidden') || !overwriteModalStoreId) { owAwaitingMapsStoreId = null; return; }
+      if (!owAwaitingMapsStoreId || owAwaitingMapsStoreId !== overwriteModalStoreId) return;
+      const inp = document.getElementById('owCoordsInput');
+      if (!inp || inp.value.trim()) { owAwaitingMapsStoreId = null; return; }
+      if (owClipBusy) return;
+      owClipBusy = true;
+      try {
+        let granted = false;
+        try {
+          if (navigator.permissions && navigator.permissions.query && location.protocol !== 'file:') {
+            const st = await navigator.permissions.query({ name: 'clipboard-read' });
+            granted = st && st.state === 'granted';
+          }
+        } catch (e) { granted = false; }
+        if (!granted || !navigator.clipboard || !navigator.clipboard.readText) {
+          owAwaitingMapsStoreId = null; // dừng chờ: không hiện hộp xin quyền nữa
+          if (!owClipHintShown) { owClipHintShown = true; showToast('Dán link vừa copy từ Maps vào ô tọa độ (nhấn giữ → Dán).'); }
+          return;
+        }
+        const text = String((await navigator.clipboard.readText()) || '').trim();
+        owAwaitingMapsStoreId = null; // chỉ thử 1 lần mỗi lần quay lại
+        if (!text || text === owLastClipTried) return;
+        owLastClipTried = text;
+        if (!/google\.[a-z.]+\/maps|maps\.google|goo\.gl|^-?\d{1,2}\.\d+\s*,/i.test(text)) return;
+        inp.value = text;
+        refreshOverwritePreview();
+        const diag = diagnoseMapsInput(text);
+        showToast(diag.ok ? '✓ Đã tự dán link vừa copy từ Mở Maps — kiểm tra bản đồ rồi bấm Lưu.' : '⚠️ Link vừa copy chưa có tọa độ đích — xem hướng dẫn trong khung xem trước.');
+      } catch (e) { owAwaitingMapsStoreId = null; }
+      finally { owClipBusy = false; }
     }
-
-    async function autoSyncCurrentModalStore() {
-      const store = getEnrichedStores().find(s => s.id === state.activeModalStoreId);
-      if (!store) return;
-      showToast('⏳ Đang đồng bộ Map Live ↔ Mở Maps ↔ Biểu đồ giờ...');
-      const res = await checkAndSyncStoreMapConsistency(store, true);
-      if (res.repaired) {
-        delete modalRouteCache[store.id];
-        resetRoadCache();
-        renderStoreList();
-        openStoreDetailModal(store.id);
-        showToast(`✅ Đã đồng bộ chuẩn (kéo lệch ${res.driftKm.toFixed(2)} km)!`);
-      } else {
-        showToast('⚠️ Chưa đủ dữ liệu số nhà tự động — mở "📍 Tọa độ" để dán link chuẩn.');
-      }
-    }
+    window.addEventListener('focus', () => { if (owAwaitingMapsStoreId) setTimeout(tryAutoCaptureMapsClipboard, 250); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && owAwaitingMapsStoreId) setTimeout(tryAutoCaptureMapsClipboard, 250); });
 
     function findEditableStoreById(storeId) {
       if (!storeId) return null;
@@ -3922,7 +4026,7 @@
         return { lat: st.baselineLat, lng: st.baselineLng };
       }
       // Không bao giờ phong tọa độ tự động đoán từ OSM (geoSource === 'osm') làm tọa độ gốc (Baseline)
-      if (hasRealCoords(st) && st.geoSource !== 'osm') {
+      if (hasRealCoords(st) && !isAutoGeoSource(st.geoSource)) {
         st.baselineLat = st.lat;
         st.baselineLng = st.lng;
         return { lat: st.baselineLat, lng: st.baselineLng };
@@ -4088,16 +4192,16 @@
 
       const baseLabel = document.getElementById('owBaselineLabel');
       if (baseLabel) {
-        baseLabel.textContent = st.geoSource === 'osm' ? 'Tọa độ gốc (Chưa có — OSM tự đoán)' : 'Tọa độ gốc (Baseline)';
+        baseLabel.textContent = isAutoGeoSource(st.geoSource) ? 'Tọa độ gốc (Chưa có — OSM tự đoán)' : 'Tọa độ gốc (Baseline)';
       }
       document.getElementById('owBaselineCoords').textContent = base ? `${base.lat.toFixed(5)}, ${base.lng.toFixed(5)}` : 'Chưa xác thực';
       document.getElementById('owCurrentCoords').textContent = hasRealCoords(st)
-        ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}${st.geoSource === 'osm' ? ' (OSM)' : ''}`
+        ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}${isAutoGeoSource(st.geoSource) ? ' (OSM)' : ''}`
         : 'Chưa có';
 
       const openMapsBtn = document.getElementById('owOpenGmapsBtn');
       if (openMapsBtn) {
-        openMapsBtn.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(customName + ' ' + st.address)}`;
+        openMapsBtn.href = buildOpenMapsPlaceSearchUrl(st);
       }
 
       if (hasRealCoords(st)) {
@@ -4105,7 +4209,7 @@
           st.lat,
           st.lng,
           `🗺️ Map Live vị trí đang lưu (${st.lat.toFixed(5)}, ${st.lng.toFixed(5)})`,
-          st.geoSource === 'osm'
+          isAutoGeoSource(st.geoSource)
             ? '⚠️ Vị trí này do máy tự đoán (OSM), hãy kiểm tra trên bản đồ và dán link chuẩn nếu lệch.'
             : 'Đang hiển thị ghim hiện tại trên bản đồ thực tế.'
         );
@@ -4163,7 +4267,7 @@
             st.lat,
             st.lng,
             `🗺️ Map Live vị trí đang lưu (${st.lat.toFixed(5)}, ${st.lng.toFixed(5)})`,
-            st.geoSource === 'osm'
+            isAutoGeoSource(st.geoSource)
               ? '⚠️ Vị trí này do máy tự đoán (OSM), hãy đối chiếu bản đồ phía trên.'
               : 'Đang hiển thị ghim hiện tại của quán trên bản đồ thực tế.'
           );
@@ -4322,7 +4426,7 @@
         }
       }
       const isStandingMatch = Boolean(owStandingOverrideCoords && Math.abs(owStandingOverrideCoords.lat - diag.coords.lat) < 1e-5 && Math.abs(owStandingOverrideCoords.lng - diag.coords.lng) < 1e-5);
-      const ok = applyManualCoordsToStore(st.id, diag.coords, 'manual', isStandingMatch, raw);
+      const ok = applyManualCoordsToStore(st.id, diag.coords, isStandingMatch ? 'manual' : 'open_maps', isStandingMatch, raw);
       owStandingOverrideCoords = null;
       if (!ok) return;
       // Tự động xác thực luôn tọa độ mới vừa lưu & đóng cửa sổ để không phải mở lại
@@ -4544,12 +4648,7 @@
           return;
         }
 
-        targetStore.lat = diag.coords.lat;
-        targetStore.lng = diag.coords.lng;
-        targetStore.geoSource = 'manual';
-        targetStore.geoAddr = targetStore.address;
-        delete targetStore.coordSuspect;
-        delete targetStore.geoTry;
+        if (!applyManualCoordsToStore(targetStore.id, diag.coords, 'open_maps', true, line)) return;
         ok++;
         if (diag.warning) outOfAreaWarnings.push(`${targetStore.name}: ${diag.warning}`);
       });
@@ -4630,7 +4729,10 @@
     const OSRM_TABLE_URL = 'https://router.project-osrm.org/table/v1/driving/';
     const OSRM_ROUTE_URL = 'https://router.project-osrm.org/route/v1/driving/';
     let roadCache = { map: {}, tried: new Set(), busy: false, failedNotified: false, originKey: '' };
-    function resetRoadCache() { roadCache = { map: {}, tried: new Set(), busy: false, failedNotified: false, originKey: state.userLocation ? `${state.userLocation.lat.toFixed(4)},${state.userLocation.lng.toFixed(4)}` : '' }; }
+    function roadCoordKey(s) { return `${Number(s.lat).toFixed(5)},${Number(s.lng).toFixed(5)}`; }
+    function roadCacheValid(s) { return Boolean(roadCache.keys && roadCache.keys[s.id] === roadCoordKey(s) && typeof roadCache.map[s.id] === 'number'); }
+    function setRoadCache(s, km) { roadCache.map[s.id] = km; if (!roadCache.keys) roadCache.keys = {}; roadCache.keys[s.id] = roadCoordKey(s); }
+    function resetRoadCache() { roadCache = { map: {}, keys: {}, tried: new Set(), busy: false, failedNotified: false, originKey: state.userLocation ? `${state.userLocation.lat.toFixed(4)},${state.userLocation.lng.toFixed(4)}` : '' }; try { setTimeout(() => { const m = document.getElementById('detailModal'); if (state.activeModalStoreId && m && !m.classList.contains('hidden')) { renderModalDistance(); refreshModalRouteDistance(false); } }, 0); } catch (e) {} }
 
     function calibrateMapRoadKm(straightKm, rawRoadKm) {
       if (!(typeof rawRoadKm === 'number' && rawRoadKm > 0)) return straightKm * ROAD_FACTOR;
@@ -4642,11 +4744,11 @@
     async function fetchRoadDistancesFor(storeList) {
       const loc = state.userLocation;
       if (!loc || roadCache.busy || typeof fetch !== 'function') return;
-      const todo = storeList.filter(s => !s.distanceUnknown && !(s.id in roadCache.map) && !roadCache.tried.has(s.id)).slice(0, 80);
+      const todo = storeList.filter(s => !s.distanceUnknown && !roadCacheValid(s) && !roadCache.tried.has(s.id + '@' + roadCoordKey(s))).slice(0, 80);
       if (!todo.length) return;
       const cache = roadCache;
       cache.busy = true;
-      todo.forEach(s => cache.tried.add(s.id));
+      todo.forEach(s => cache.tried.add(s.id + '@' + roadCoordKey(s)));
       const coords = [`${loc.lng},${loc.lat}`, ...todo.map(s => `${s.lng},${s.lat}`)].join(';');
       const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
       const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 10000);
@@ -4662,7 +4764,7 @@
             if (i > 0 && typeof m === 'number' && m > 0) {
               const stObj = todo[i - 1];
               const straight = calculateDistanceKm(loc.lat, loc.lng, stObj.lat, stObj.lng);
-              cache.map[stObj.id] = calibrateMapRoadKm(straight, m / 1000);
+              roadCache === cache && setRoadCache(stObj, calibrateMapRoadKm(straight, m / 1000));
               gotAny = true;
             }
           });
@@ -4674,6 +4776,77 @@
       if (cache !== roadCache) return; // vị trí đã đổi trong lúc chờ
       if (gotAny) { renderStoreList(); refreshModalDistance(); }
       else if (!cache.failedNotified) { cache.failedNotified = true; showToast('Chưa lấy được quãng đường thực tế, đang hiện ước lượng (~).'); }
+    }
+
+    // ==================== v57: MỘT NGUỒN DUY NHẤT CHO SỐ KM ====================
+    // Thẻ quán, Kèo vắng, Biểu đồ giờ, Cài đặt & App đều dùng getStoreKmInfo()/fmtKm() => luôn cùng một số.
+    const streetCheckCache = {}; // "lat,lng" -> { road, ok: true|false|null }
+    function normVi(t) { return String(t || '').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ,.\/\-]/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function extractStreetFromAddress(addr) {
+      const n = normVi(addr);
+      if (!n) return '';
+      let seg = n.split(',')[0].trim();
+      seg = seg.replace(/^(so\s+)?[\d\/\-a-z]*\d[\d\/\-a-z]*\s+/, '').replace(/^(duong|d\.|d |street|st\.|pho|quoc lo|ql|tinh lo|tl|dt)\s*/, '').trim();
+      if (/^(hem|ngo|ngach|kiet|lo|ap|khu|toa|chung cu|cc|block|tang|ward|phuong|p\.|q\.|quan)\b/.test(seg)) return '';
+      return seg.length >= 3 ? seg : '';
+    }
+    function streetMatches(street, road) {
+      const a = normVi(street).replace(/^(duong|d\.)\s*/, ''), b = normVi(road).replace(/^(duong|d\.)\s*/, '');
+      if (!a || !b) return null;
+      if (a.includes(b) || b.includes(a)) return true;
+      const ta = a.split(' ').filter(x => x.length > 1), tb = new Set(b.split(' '));
+      if (!ta.length) return null;
+      return ta.filter(x => tb.has(x)).length / ta.length >= 0.6;
+    }
+    function isCoordTrusted(store) {
+      const src = store && store.geoSource;
+      if (src === 'open_maps' || src === 'manual') return true;
+      const v = state.verifiedCoords && state.verifiedCoords[store.id];
+      return Boolean(v && !v.bulk && src === 'verified');
+    }
+    function getStoreKmInfo(store) {
+      if (!store || store.distanceKm === null || store.distanceKm === undefined || store.distanceUnknown) return null;
+      const sc = streetCheckCache[`${Number(store.lat).toFixed(5)},${Number(store.lng).toFixed(5)}`];
+      const streetBad = Boolean(sc && sc.ok === false);
+      const auto = isAutoGeoSource(store.geoSource);
+      const warn = streetBad || auto || Boolean(isStoreManuallyFlagged(store.id));
+      const straight = state.userLocation ? calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng) : null;
+      return { km: store.distanceKm, isRoad: Boolean(store.distanceIsRoad), straightKm: straight, streetBad, roadName: sc && sc.road || '', auto, warn, trusted: isCoordTrusted(store) };
+    }
+    function fmtKm(store, withWarn) {
+      const i = getStoreKmInfo(store);
+      if (!i) return '';
+      return `${i.isRoad ? '' : '~'}${i.km.toFixed(1)} km${withWarn && i.warn ? ' ⚠' : ''}`;
+    }
+    function originLabel() {
+      const u = state.userLocation;
+      if (!u) return '';
+      if (u.isHomePin) return 'ghim nhà';
+      if (u.calibratedAtMs) return 'vị trí đã hiệu chuẩn';
+      return `GPS${u.acc ? ' ±' + Math.round(u.acc) + 'm' : ''}`;
+    }
+    async function checkStoreStreetPlausibility(store) {
+      try {
+        if (!store || !hasRealCoords(store) || typeof fetch !== 'function') return;
+        const key = `${Number(store.lat).toFixed(5)},${Number(store.lng).toFixed(5)}`;
+        if (streetCheckCache[key]) return;
+        streetCheckCache[key] = { road: '', ok: null, pending: true };
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 8000);
+        let road = '';
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=vi&lat=${store.lat}&lon=${store.lng}`, ctrl ? { signal: ctrl.signal } : undefined);
+          const d = await res.json();
+          road = (d && d.address && (d.address.road || d.address.pedestrian || d.address.residential)) || '';
+        } catch (e) {}
+        clearTimeout(timer);
+        const street = extractStreetFromAddress(store.address);
+        const ok = (road && street) ? streetMatches(street, road) : null;
+        streetCheckCache[key] = { road, ok };
+        if (ok === false) opsLog('warn', 'STREET', 'Tọa độ không khớp tên đường trong địa chỉ', `quan=${store.name} diachi=${street} toado_nam_tren=${road}`);
+        if (state.activeModalStoreId === store.id) renderModalDistance();
+        renderStoreList();
+      } catch (e) {}
     }
 
     function getAllBaseStores() {
@@ -4723,7 +4896,7 @@
 
         const coordsOk = !isCoordSuspicious(store, coordCounts);
         const straightKm = (state.userLocation && coordsOk) ? calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng) : null;
-        const roadKm = (state.userLocation && coordsOk && roadCache.map[store.id] !== undefined) ? roadCache.map[store.id] : null;
+        const roadKm = (state.userLocation && coordsOk && roadCacheValid(store)) ? roadCache.map[store.id] : null;
         const distance = straightKm === null ? null : (roadKm !== null ? roadKm : straightKm * ROAD_FACTOR);
         const distanceIsRoad = roadKm !== null;
         const sizeCat = sizeOverride?.sizeCategory || store.sizeCategory || inferSizeFromStoreType(store.storeType);
@@ -5794,7 +5967,7 @@
       listEl.innerHTML = topPicks.map((s, idx) => {
         const gmapsDirUrl = buildSmartMapsLiveUrl(s);
         const distBadge = s.distanceKm !== null
-          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">📍 ${s.distanceIsRoad ? '' : '~'}${s.distanceKm.toFixed(1)}km</span>`
+          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">📍 ${fmtKm(s, true)}</span>`
           : '';
         const socketIcon = s.socketLevel === 'high' ? '⚡ Nhiều ổ' : (s.socketLevel === 'medium' ? '🔌 Khá ổ' : '🪫 Ít ổ');
         return `
@@ -5904,7 +6077,7 @@
                 <button type="button" onclick="openEditStoreAreaModal(event, '${store.id}')" title="Bấm để sửa khu vực hiển thị" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown hover:bg-hl-brown/15 border border-dashed border-hl-brown/25">${escapeHTML(store.area)} ✏️</button>${renderStoreGroupChips(store.brandKey)}
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.sizeBadgeClass}">${store.sizeLabel}</span>
                 ${(store.distanceKm === null && store.distanceUnknown && state.userLocation) ? `<span onclick="promptSetStoreCoords('${store.id}')" title="Tọa độ quán chưa có hoặc nghi sai nên chưa tính được khoảng cách. Bấm để dán link Google Maps." class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer">📍 chưa có vị trí</span>` : ''}
-                ${store.distanceKm !== null ? `<span onclick="openOverwriteCoordsModal('${store.id}')" title="${store.geoSource === 'osm' ? 'Tọa độ tự động đoán (OSM) — bấm để kiểm tra Map Live hoặc dán link chuẩn' : 'Quãng đường đi thực tế (bấm để xem/sửa tọa độ)'}" class="text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${store.geoSource === 'osm' ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-hl-red/10 text-hl-red'}">📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km${store.geoSource === 'osm' ? ' (OSM)' : ''}</span>` : ''}
+                ${store.distanceKm !== null ? `<span onclick="openOverwriteCoordsModal('${store.id}')" title="${(getStoreKmInfo(store) || {}).streetBad ? 'Tọa độ nằm trên đường khác với địa chỉ — bấm để đồng bộ lại theo Mở Maps' : (isAutoGeoSource(store.geoSource) ? 'Tọa độ tự động đoán (OSM) — bấm để kiểm tra Map Live hoặc dán link chuẩn' : 'Quãng đường đi thực tế (bấm để xem/sửa tọa độ)')}" class="text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${(isAutoGeoSource(store.geoSource) || (getStoreKmInfo(store) || {}).warn) ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-hl-red/10 text-hl-red'}">📍 ${fmtKm(store, true)}${isAutoGeoSource(store.geoSource) ? ' (OSM)' : ''}</span>` : ''}
                 ${isStoreCoordVerified(store.id) ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300">✓ Đã xác thực</span>` : ''}
                 ${isStoreManuallyFlagged(store.id) ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-200 text-amber-950 border border-amber-400">🚩 Cần sửa vị trí</span>` : ''}
                 ${visitCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">✓ Đã đi ${visitCount}x</span>` : ''}
@@ -6017,15 +6190,14 @@
       renderModalCrowdChart();
       renderModalDistance();
       refreshModalRouteDistance(false);
-      // v55: Kiểm tra đồng bộ tọa độ Biểu đồ giờ / Map Live với địa chỉ Mở Maps
-      checkAndSyncStoreMapConsistency(store, false).then(syncRes => {
-        if (state.activeModalStoreId !== store.id) return;
-        const noteEl = document.getElementById('modalDistanceNote');
-        if (!noteEl) return;
-        if (!syncRes.synced && typeof syncRes.driftKm === 'number' && syncRes.driftKm < 500) {
-          noteEl.innerHTML = `⚠️ <b>Phát hiện lệch ${syncRes.driftKm.toFixed(2)} km</b> giữa tọa độ Map Live/Biểu đồ giờ và địa chỉ Mở Maps! <button type="button" onclick="autoSyncCurrentModalStore()" class="ml-1 underline font-extrabold text-hl-red">⚡ Tự động đồng bộ ngay</button>`;
-        }
-      });
+      checkStoreStreetPlausibility(store);
+      // v56: trạng thái đồng bộ theo Mở Maps (nguồn chuẩn)
+      const syncNoteEl = document.getElementById('modalMapSyncNote');
+      if (syncNoteEl) {
+        syncNoteEl.innerHTML = isOpenMapsSynced(store)
+          ? '✓ <b class="text-emerald-800">Đã đồng bộ theo Mở Maps</b> — Map Live, Mở Maps và Biểu đồ giờ cùng một vị trí.'
+          : `⚠️ Tọa độ quán này chưa đối chiếu với Mở Maps nên số km có thể lệch. <button type="button" onclick="syncStoreFromOpenMaps('${store.id}')" class="ml-1 underline font-extrabold text-hl-red">🗺️ Đồng bộ theo Mở Maps</button>`;
+      }
       document.getElementById('detailModal').classList.remove('hidden');
     }
 
@@ -6064,19 +6236,28 @@
         noteEl.textContent = '';
         return;
       }
+      const info = getStoreKmInfo(store);
       const cached = modalRouteCache[store.id];
-      if (cached && cached.key === modalRouteKey(store) && cached.routes.length) {
+      const hasRoutes = cached && cached.key === modalRouteKey(store) && cached.routes.length;
+      if (hasRoutes) {
         const r = cached.routes;
         mainEl.textContent = `📍 ${r[0].km.toFixed(1)} km • ~${r[0].min} phút (tuyến nhanh nhất)`;
         routesEl.textContent = r.length > 1
           ? 'Các tuyến: ' + r.map((x, i) => `${i === 0 ? '①' : (i === 1 ? '②' : '③')} ${x.km.toFixed(1)} km (${x.min}p)`).join('  •  ')
           : 'Chỉ tìm thấy 1 tuyến đường.';
-        noteEl.textContent = 'Số km lấy theo đường đi thực tế (OSRM), bấm "Google Maps (Live)" để đối chiếu.';
       } else {
-        mainEl.textContent = `📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km${store.distanceIsRoad ? ' (đường đi thực tế)' : ' (ước lượng)'}`;
+        mainEl.textContent = `📍 ${fmtKm(store, false)}${info.isRoad ? ' (đường đi thực tế)' : ' (ước lượng)'}`;
         routesEl.textContent = '⏳ Đang lấy các tuyến đường thực tế...';
-        noteEl.textContent = '';
       }
+      // Cùng một số với thẻ quán ngoài danh sách (thẻ lấy từ tuyến nhanh nhất này)
+      const lines = [];
+      lines.push(`Từ ${originLabel()} (${state.userLocation.lat.toFixed(5)}, ${state.userLocation.lng.toFixed(5)}) → quán (${store.lat.toFixed(5)}, ${store.lng.toFixed(5)}) • chim bay ${info.straightKm < 1 ? Math.round(info.straightKm * 1000) + ' m' : info.straightKm.toFixed(2) + ' km'}.`);
+      const best = hasRoutes ? cached.routes[0].km : info.km;
+      if (info.straightKm > 0.3 && best / info.straightKm >= 1.8) lines.push('Đường bộ dài hơn chim bay nhiều (sông/kênh/cầu/đường một chiều) — bình thường.');
+      if (info.streetBad) lines.push(`⚠️ Tọa độ đang nằm trên đường "${info.roadName}", KHÁC tên đường trong địa chỉ. Số km có thể sai hàng km so với Google → bấm "Đồng bộ theo Mở Maps".`);
+      else if (info.auto || !info.trusted) lines.push('⚠️ Tọa độ chưa đối chiếu Mở Maps. Nếu Google Maps hiện km khác hẳn, hãy bấm "Đồng bộ theo Mở Maps".');
+      else lines.push('✓ Tọa độ đã đối chiếu Mở Maps. OSRM có thể lệch Google ~5–15% do khác dữ liệu đường.');
+      noteEl.textContent = lines.join(' ');
     }
 
     async function refreshModalRouteDistance(force) {
@@ -6111,7 +6292,7 @@
       }
       modalRouteCache[store.id] = { key, routes, atMs: Date.now() };
       // Đồng bộ danh sách ngoài: dùng đúng số km tuyến nhanh nhất
-      roadCache.map[store.id] = routes[0].km;
+      setRoadCache(store, routes[0].km);
       renderStoreList();
       renderModalDistance();
     }
@@ -6385,6 +6566,7 @@
       return {
         app: 'Coffee Tracking',
         schemaVersion: 2,
+        coordSyncVersion: 56,
         exportedAtMs: nowMs,
         exportedAtIso: new Date(nowMs).toISOString(),
         deviceId: state.deviceId,
@@ -6559,9 +6741,9 @@
             state.sizeOverrides = Object.assign({}, state.sizeOverrides, parsed.sizeOverrides || {});
             state.pinnedStoreIds = Array.from(new Set([...state.pinnedStoreIds, ...(Array.isArray(parsed.pinnedStoreIds) ? parsed.pinnedStoreIds : [])]));
             state.areaOverrides = Object.assign({}, state.areaOverrides, (parsed.areaOverrides && typeof parsed.areaOverrides === 'object') ? parsed.areaOverrides : {});
-            state.coordOverrides = Object.assign({}, state.coordOverrides, (parsed.coordOverrides && typeof parsed.coordOverrides === 'object') ? parsed.coordOverrides : {});
-            state.verifiedCoords = Object.assign({}, state.verifiedCoords, (parsed.verifiedCoords && typeof parsed.verifiedCoords === 'object') ? parsed.verifiedCoords : {});
-            state.manualFlaggedCoords = Object.assign({}, state.manualFlaggedCoords, (parsed.manualFlaggedCoords && typeof parsed.manualFlaggedCoords === 'object') ? parsed.manualFlaggedCoords : {});
+            state.coordOverrides = mergeCoordOverrideMaps(state.coordOverrides, (parsed.coordOverrides && typeof parsed.coordOverrides === 'object') ? parsed.coordOverrides : {});
+            state.verifiedCoords = mergeStampedMaps(state.verifiedCoords, (parsed.verifiedCoords && typeof parsed.verifiedCoords === 'object') ? parsed.verifiedCoords : {}, 'verifiedAtMs');
+            state.manualFlaggedCoords = mergeStampedMaps(state.manualFlaggedCoords, (parsed.manualFlaggedCoords && typeof parsed.manualFlaggedCoords === 'object') ? parsed.manualFlaggedCoords : {}, 'flaggedAtMs');
             state.customGroups = mergeCustomGroupLists(state.customGroups, parsed.customGroups, state.deletedIds);
             migrateLegacyGroups();
             safeSaveJSON(STORAGE_KEYS.AREA_OVERRIDES, state.areaOverrides);
@@ -6572,7 +6754,7 @@
           }
 
           // Đồng bộ mốc tọa độ chuẩn (homePin) & vị trí hiệu chuẩn từ PC/Laptop sang Android
-          if (parsed.homePin && typeof parsed.homePin.lat === 'number' && typeof parsed.homePin.lng === 'number') {
+          if (parsed.homePin && typeof parsed.homePin.lat === 'number' && typeof parsed.homePin.lng === 'number' && !window.localStorage.getItem(STORAGE_KEYS.HOME_PIN)) {
             state.homePin = parsed.homePin;
             safeSaveJSON(STORAGE_KEYS.HOME_PIN, state.homePin);
           }
@@ -6580,16 +6762,20 @@
           // Với những quán đã được xác thực từ file backup, tự động gỡ cờ báo sai cũ (nếu có) trên máy nhận
           if (state.verifiedCoords && state.manualFlaggedCoords) {
             for (const vId of Object.keys(state.verifiedCoords)) {
-              if (state.manualFlaggedCoords[vId]) {
-                delete state.manualFlaggedCoords[vId];
+              const fl = state.manualFlaggedCoords[vId];
+              if (fl) {
+                // Cái nào mới hơn thì thắng: xác thực mới hơn -> gỡ cờ; cờ mới hơn -> bỏ xác thực
+                if (Number(fl.flaggedAtMs || 0) > Number(state.verifiedCoords[vId].verifiedAtMs || 0)) delete state.verifiedCoords[vId];
+                else delete state.manualFlaggedCoords[vId];
               }
             }
+            safeSaveJSON(STORAGE_KEYS.VERIFIED_COORDS, state.verifiedCoords);
             safeSaveJSON(STORAGE_KEYS.MANUAL_FLAGGED_COORDS, state.manualFlaggedCoords);
           }
 
           // Nếu Android đang không bật GPS trực tiếp ngoài đường, áp dụng mốc tọa độ chuẩn từ file Backup
           const isLiveMobileGps = Boolean(state.userLocation && state.userLocation.acc && state.userLocation.acc <= 35 && liveGeoWatchId !== null);
-          if (!isLiveMobileGps) {
+          if (!isLiveMobileGps && !state.userLocation) { // giữ GPS riêng của từng thiết bị
             const calLoc = (parsed.calibratedUserLocation && typeof parsed.calibratedUserLocation.lat === 'number')
               ? parsed.calibratedUserLocation
               : (state.homePin && typeof state.homePin.lat === 'number' ? state.homePin : null);
@@ -6598,6 +6784,8 @@
               state.sortByDistance = true;
             }
           }
+
+          migrateAutoSyncedCoordsV56();
 
           // Xóa cache OSRM & session cũ để Android tính lại đúng số km của tọa độ mới từ Laptop ngay lập tức
           resetRoadCache();
@@ -6739,7 +6927,7 @@
     function handleSearchInput(val) { resetStorePage(); state.searchQuery = val; document.getElementById('btnClearSearch').classList.toggle('hidden', !val); renderStoreList(); }
     function clearSearch() { resetStorePage(); state.searchQuery = ''; document.getElementById('searchInput').value = ''; document.getElementById('btnClearSearch').classList.add('hidden'); renderStoreList(); }
     function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.simulatedHour = null; clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
-    function closeModal(modalId) { document.getElementById(modalId).classList.add('hidden'); }
+    function closeModal(modalId) { document.getElementById(modalId).classList.add('hidden'); if (modalId === 'overwriteCoordsModal') { try { owAwaitingMapsStoreId = null; } catch (e) {} } }
     function updateJournalBadge() { const badge = document.getElementById('journalBadge'); badge.textContent = state.journal.length; badge.classList.toggle('hidden', state.journal.length === 0); }
     function escapeHTML(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
@@ -6789,7 +6977,7 @@
           const prevTs = Number(prev.updatedAtMs || prev.createdAtMs || 0);
           const incTs = Number(s.updatedAtMs || s.createdAtMs || 0);
           // Ưu tiên bản có updatedAtMs mới hơn hoặc bản đã xác thực tọa độ (manual/verified) từ PC/Laptop
-          if (incTs >= prevTs || s.geoSource === 'verified' || s.geoSource === 'manual') {
+          if (incTs > prevTs || (incTs === prevTs && geoSrcRank(s.geoSource) >= geoSrcRank(prev.geoSource))) {
             map.set(s.id, { ...prev, ...s });
           } else {
             map.set(s.id, { ...s, ...prev });
@@ -7146,6 +7334,7 @@
         }
       }
 
+      migrateAutoSyncedCoordsV56();
       restoreSessionSnapshot();
       renderBrandChips();
       renderTimeSimulatorChips();
@@ -7158,7 +7347,7 @@
       // Tự động nhận diện các quán đã được bạn dán/sửa tọa độ thủ công trước đó (geoSource === 'manual') để đánh dấu xác thực, không báo sai lặp lại
       let autoVerifiedCount = 0;
       getAllBaseStores().forEach(st => {
-        if ((st.geoSource === 'manual' || st.isCoordCustomized) && hasRealCoords(st) && !isStoreCoordVerified(st.id) && !isStoreManuallyFlagged(st.id)) {
+        if ((st.geoSource === 'manual' || st.geoSource === 'open_maps' || (st.isCoordCustomized && !isAutoGeoSource(st.geoSource))) && hasRealCoords(st) && !isStoreCoordVerified(st.id) && !isStoreManuallyFlagged(st.id)) {
           state.verifiedCoords[st.id] = { lat: st.lat, lng: st.lng, verifiedAtMs: nowMs, name: st.name };
           autoVerifiedCount++;
         }
