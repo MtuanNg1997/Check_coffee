@@ -54,6 +54,22 @@
     .brand-hscroll::-webkit-scrollbar-thumb:hover { background: rgba(178, 40, 48, 0.65); }
     /* Dải nút phân trang: giống dải Thương hiệu, luôn hiện thanh cuộn ngang */
     .page-hscroll { overflow-x: scroll; }
+    /* Thanh trượt ngang gọn cho hàng nút thao tác trên thẻ quán (fix tràn khung Android) */
+    .card-actions-hscroll {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      overflow-x: auto;
+      max-width: 100%;
+      padding-bottom: 3px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(83, 56, 44, 0.3) rgba(241, 232, 223, 0.5);
+      -webkit-overflow-scrolling: touch;
+    }
+    .card-actions-hscroll::-webkit-scrollbar { height: 4px; }
+    .card-actions-hscroll::-webkit-scrollbar-track { background: rgba(241, 232, 223, 0.5); border-radius: 9999px; }
+    .card-actions-hscroll::-webkit-scrollbar-thumb { background: rgba(83, 56, 44, 0.32); border-radius: 9999px; }
+    .card-actions-hscroll > * { flex-shrink: 0; white-space: nowrap; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
@@ -158,7 +174,7 @@
           <div id="brandFilterChips" class="brand-hscroll flex-1 flex items-center gap-2 pb-1.5"></div>
           <button type="button" onclick="scrollBrandChips(200)" class="w-7 h-8 rounded-lg bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors" title="Trượt sang phải">›</button>
         </div>
-        <div id="deleteBrandGroupWidget" class="hidden flex flex-wrap items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 p-1.5">
+        <div id="deleteBrandGroupWidget" class="hidden flex flex-wrap items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 p-1.5 max-w-full overflow-hidden">
           <span id="groupWidgetLabel" class="text-[11px] font-extrabold text-hl-brown px-1.5"></span>
           <button type="button" id="btnCopyGroup" onclick="copyGroupToClipboard('copy')" title="Copy cả nhóm vào clipboard" class="bg-white hover:bg-hl-sand text-hl-brown text-[11px] font-bold px-2.5 py-1 rounded-lg border border-hl-brown/15 active:scale-95 transition-all">📋 Copy</button>
           <button type="button" id="btnCutGroup" onclick="copyGroupToClipboard('move')" title="Cắt cả nhóm để dán/di chuyển" class="bg-white hover:bg-hl-sand text-hl-brown text-[11px] font-bold px-2.5 py-1 rounded-lg border border-hl-brown/15 active:scale-95 transition-all">✂️ Cắt</button>
@@ -1179,7 +1195,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(54).html [v54]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-v2-pin(55).html [v55]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -2661,7 +2677,7 @@
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v54';
+    const APP_VERSION = 'v55';
     // Nhiều quán khác nhau mà trùng y hệt một tọa độ (>=3 quán) => gần như chắc chắn tọa độ gán sai (ví dụ cùng 9.1 km).
     function coordKey(s) { return s.lat.toFixed(4) + ',' + s.lng.toFixed(4); }
     function getCoordCounts() {
@@ -3557,7 +3573,8 @@
         bs.avgSec = bs.done === 0 ? itemSec : (bs.avgSec * 0.75 + itemSec * 0.25);
 
         if (res && res.lat && res.lng) {
-          const applied = applyManualCoordsToStore(st.id, { lat: res.lat, lng: res.lng }, 'auto_verified', true, '');
+          const prevDriftKm = hasRealCoords(st) ? calculateDistanceKm(st.lat, st.lng, res.lat, res.lng) : null;
+          const applied = applyManualCoordsToStore(st.id, { lat: res.lat, lng: res.lng }, 'sync_map_live_open_maps', true, '');
           if (applied) {
             if (res.score >= 65) {
               verifyStoreCoord(null, st.id, true);
@@ -3565,7 +3582,8 @@
             }
             bs.fixed++;
             dirty = true;
-            opsLog('info', 'BATCH-FIX', 'Sửa tự động OK', `quan=${st.name} score=${res.score} nguon=${res.method}`);
+            const driftNote = prevDriftKm !== null ? ` keolech=${prevDriftKm.toFixed(2)}km` : '';
+            opsLog('info', 'BATCH-FIX', 'Sửa tự động & đồng bộ Map Live/Mở Maps/Biểu đồ giờ OK', `quan=${st.name} score=${res.score} nguon=${res.method}${driftNote}`);
           } else {
             bs.failed++;
           }
@@ -3836,6 +3854,45 @@
         return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.lat},${store.lng}`)}`;
       }
       return `https://www.google.com/maps/search/?api=1&query=${queryText}`;
+    }
+
+    // ==================== v55: ĐỒNG BỘ BIỂU ĐỒ GIỜ + MAP LIVE + MỞ MAPS ====================
+    function buildOpenMapsPlaceSearchUrl(store) {
+      const customName = (state.nameOverrides && state.nameOverrides[store.id]) || store.name || '';
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((customName + ' ' + (store.address || '')).trim())}`;
+    }
+
+    async function checkAndSyncStoreMapConsistency(store, autoRepair = false) {
+      if (!store) return { synced: true, driftKm: 0 };
+      const best = await resolveBestCoordsForStoreAuto(store);
+      if (!best || !best.lat || !best.lng) {
+        return { synced: !isCoordSuspicious(store, getCoordCounts()), driftKm: null, reason: 'Chưa đối chiếu được POI từ địa chỉ Mở Maps' };
+      }
+      const driftKm = hasRealCoords(store) ? calculateDistanceKm(store.lat, store.lng, best.lat, best.lng) : 999;
+      const isDesynced = driftKm > 0.15; // Lệch > 150m giữa tọa độ Map Live/Biểu đồ giờ và địa chỉ Mở Maps
+      if (isDesynced && autoRepair && best.score >= 55) {
+        applyManualCoordsToStore(store.id, { lat: best.lat, lng: best.lng }, 'sync_map_live_open_maps', true, '');
+        if (best.score >= 65) verifyStoreCoord(null, store.id, true);
+        opsLog('info', 'SYNC-MAP', 'Tự động đồng bộ Map Live = Mở Maps = Biểu đồ giờ', `quan=${store.name} lech_cu=${driftKm.toFixed(2)}km`);
+        return { synced: true, repaired: true, driftKm, newCoords: { lat: best.lat, lng: best.lng } };
+      }
+      return { synced: !isDesynced, repaired: false, driftKm, suggestedCoords: { lat: best.lat, lng: best.lng }, score: best.score };
+    }
+
+    async function autoSyncCurrentModalStore() {
+      const store = getEnrichedStores().find(s => s.id === state.activeModalStoreId);
+      if (!store) return;
+      showToast('⏳ Đang đồng bộ Map Live ↔ Mở Maps ↔ Biểu đồ giờ...');
+      const res = await checkAndSyncStoreMapConsistency(store, true);
+      if (res.repaired) {
+        delete modalRouteCache[store.id];
+        resetRoadCache();
+        renderStoreList();
+        openStoreDetailModal(store.id);
+        showToast(`✅ Đã đồng bộ chuẩn (kéo lệch ${res.driftKm.toFixed(2)} km)!`);
+      } else {
+        showToast('⚠️ Chưa đủ dữ liệu số nhà tự động — mở "📍 Tọa độ" để dán link chuẩn.');
+      }
     }
 
     function findEditableStoreById(storeId) {
@@ -5840,14 +5897,14 @@
             ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
             : 'bg-hl-cream text-hl-brown/80 border-hl-brown/15');
         return `
-          <article class="bg-white rounded-2xl p-4 border ${isPinned(store.id) ? 'border-yellow-400 ring-1 ring-yellow-300' : (store.crowdInfo.isHighlands && store.crowdInfo.avgNext2h <= 50 && store.crowdInfo.status !== 'closed' ? 'border-emerald-300' : 'border-hl-brown/10')} shadow-sm space-y-3 transition-all">
+          <article class="bg-white rounded-2xl p-4 border overflow-hidden min-w-0 ${isPinned(store.id) ? 'border-yellow-400 ring-1 ring-yellow-300' : (store.crowdInfo.isHighlands && store.crowdInfo.avgNext2h <= 50 && store.crowdInfo.status !== 'closed' ? 'border-emerald-300' : 'border-hl-brown/10')} shadow-sm space-y-3 transition-all">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.crowdInfo.isHighlands ? 'bg-hl-red text-white' : 'bg-hl-brown/10 text-hl-brown'}">${escapeHTML(store.brand)}</span>
                 <button type="button" onclick="openEditStoreAreaModal(event, '${store.id}')" title="Bấm để sửa khu vực hiển thị" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown hover:bg-hl-brown/15 border border-dashed border-hl-brown/25">${escapeHTML(store.area)} ✏️</button>${renderStoreGroupChips(store.brandKey)}
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.sizeBadgeClass}">${store.sizeLabel}</span>
-                ${(store.distanceKm === null && store.distanceUnknown && state.userLocation) ? `<span onclick="promptSetStoreCoords('${store.id}')" title="Tọa độ quán chưa có hoặc nghi sai (trùng nhiều quán) nên chưa tính được khoảng cách. Bấm để dán link Google Maps." class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer">📍 chưa có vị trí</span>` : ''}
-                ${store.distanceKm !== null ? `<span onclick="openOverwriteCoordsModal('${store.id}')" title="${store.geoSource === 'osm' ? 'Tọa độ tự động đoán (OSM) — bấm để kiểm tra Map Live hoặc dán link chuẩn' : (store.distanceIsRoad ? 'Quãng đường đi thực tế (bấm để xem/sửa tọa độ)' : 'Ước lượng sát Google Maps (đường chim bay x 1.14), bấm để xem/sửa tọa độ')}" class="text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${store.geoSource === 'osm' ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-hl-red/10 text-hl-red'}">📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km${store.geoSource === 'osm' ? ' (OSM)' : ''}</span>` : ''}
+                ${(store.distanceKm === null && store.distanceUnknown && state.userLocation) ? `<span onclick="promptSetStoreCoords('${store.id}')" title="Tọa độ quán chưa có hoặc nghi sai nên chưa tính được khoảng cách. Bấm để dán link Google Maps." class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-300 cursor-pointer">📍 chưa có vị trí</span>` : ''}
+                ${store.distanceKm !== null ? `<span onclick="openOverwriteCoordsModal('${store.id}')" title="${store.geoSource === 'osm' ? 'Tọa độ tự động đoán (OSM) — bấm để kiểm tra Map Live hoặc dán link chuẩn' : 'Quãng đường đi thực tế (bấm để xem/sửa tọa độ)'}" class="text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${store.geoSource === 'osm' ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-hl-red/10 text-hl-red'}">📍 ${store.distanceIsRoad ? '' : '~'}${store.distanceKm.toFixed(1)} km${store.geoSource === 'osm' ? ' (OSM)' : ''}</span>` : ''}
                 ${isStoreCoordVerified(store.id) ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300">✓ Đã xác thực</span>` : ''}
                 ${isStoreManuallyFlagged(store.id) ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-200 text-amber-950 border border-amber-400">🚩 Cần sửa vị trí</span>` : ''}
                 ${visitCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">✓ Đã đi ${visitCount}x</span>` : ''}
@@ -5858,22 +5915,20 @@
               </span>
             </div>
             ${store.crowdInfo.status !== 'closed' ? `<div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
-              <span>${escapeHTML(store.crowdInfo.forecastText)}</span>
+              <span class="min-w-0 break-words">${escapeHTML(store.crowdInfo.forecastText)}</span>
               ${(store.crowdInfo.avgNext2h <= 45 && store.socketLevel !== 'low') ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">🎯 Kèo ngon</span>` : ''}
             </div>` : ''}
 
-            <div class="space-y-1">
-              <div class="flex items-start justify-between gap-2">
-                <h3 onclick="openStoreDetailModal('${store.id}')" class="text-[15px] font-extrabold text-hl-brown hover:text-hl-red leading-snug cursor-pointer flex-1">${escapeHTML(store.name)}</h3>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="togglePinStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors ${isPinned(store.id) ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15'}">${isPinned(store.id) ? '⭐ Đã ghim' : '☆ Ghim'}</button>
-                  <button type="button" onclick="openOverwriteCoordsModal('${store.id}')" title="Mở Map Live & dán tọa độ chuẩn của quán" class="text-[11px] font-bold px-2 py-1 rounded-lg ${store.isCoordCustomized ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-sky-100 text-sky-900 border border-sky-300'}">📍 Tọa độ</button>
-                  <button type="button" onclick="openEditStoreSizeModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">📐 Quy mô</button>
-                  <button type="button" onclick="openEditStoreNameModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">✏️ Edit</button>
-                  <button type="button" onclick="deleteStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-red-50 text-hl-red border border-red-200">🗑️</button>
-                </div>
+            <div class="space-y-1.5 min-w-0">
+              <h3 onclick="openStoreDetailModal('${store.id}')" class="text-[15px] font-extrabold text-hl-brown hover:text-hl-red leading-snug cursor-pointer break-words">${escapeHTML(store.name)}</h3>
+              <div class="card-actions-hscroll" aria-label="Thao tác nhanh quán">
+                <button type="button" onclick="togglePinStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors ${isPinned(store.id) ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15'}">${isPinned(store.id) ? '⭐ Đã ghim' : '☆ Ghim'}</button>
+                <button type="button" onclick="openOverwriteCoordsModal('${store.id}')" title="Mở Map Live & dán tọa độ chuẩn của quán" class="text-[11px] font-bold px-2 py-1 rounded-lg ${store.isCoordCustomized ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-sky-100 text-sky-900 border border-sky-300'}">📍 Tọa độ</button>
+                <button type="button" onclick="openEditStoreSizeModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">📐 Quy mô</button>
+                <button type="button" onclick="openEditStoreNameModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">✏️ Edit</button>
+                <button type="button" onclick="deleteStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-red-50 text-hl-red border border-red-200">🗑️</button>
               </div>
-              <p onclick="openStoreDetailModal('${store.id}')" class="text-xs text-hl-brown/75 leading-relaxed cursor-pointer">${escapeHTML(store.address)}</p>
+              <p onclick="openStoreDetailModal('${store.id}')" class="text-xs text-hl-brown/75 leading-relaxed cursor-pointer break-words">${escapeHTML(store.address)}</p>
               <p class="text-[11px] font-medium text-hl-brown/70">👥 Sức chứa: ${escapeHTML(store.capacityEstimate)} • ${escapeHTML(store.storeType)}</p>
             </div>
 
@@ -5882,13 +5937,13 @@
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${socketBadge.className}">${socketBadge.label}</span>
                 <span class="text-[11px] font-semibold text-hl-brown/70">🕒 ${store.hoursText}</span>
               </div>
-              <p class="text-xs text-hl-brown/85 leading-snug">${store.socketNote}</p>
+              <p class="text-xs text-hl-brown/85 leading-snug break-words">${store.socketNote}</p>
             </div>
 
-            <div class="grid grid-cols-3 gap-2 pt-0.5">
-              <button onclick="openStoreDetailModal('${store.id}')" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-2.5 px-2 rounded-xl flex items-center justify-center gap-1">📊 Biểu đồ giờ</button>
-              <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-2.5 px-2 rounded-xl flex items-center justify-center gap-1">🗺️ Maps Live</a>
-              <button onclick="openCheckinForStore('${store.id}')" class="bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs">✓ Đã tới</button>
+            <div class="grid grid-cols-3 gap-1.5 pt-0.5">
+              <button onclick="openStoreDetailModal('${store.id}')" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-[11px] sm:text-xs py-2.5 px-1.5 rounded-xl flex items-center justify-center gap-1 min-w-0 truncate">📊 Biểu đồ giờ</button>
+              <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-[11px] sm:text-xs py-2.5 px-1.5 rounded-xl flex items-center justify-center gap-1 min-w-0 truncate">🗺️ Maps Live</a>
+              <button onclick="openCheckinForStore('${store.id}')" class="bg-hl-red hover:bg-hl-redDark text-white font-bold text-[11px] sm:text-xs py-2.5 px-1.5 rounded-xl flex items-center justify-center gap-1 shadow-xs min-w-0 truncate">✓ Đã tới</button>
             </div>
             <div class="flex items-center gap-1.5 pt-0.5">
               ${isStoreCoordVerified(store.id)
@@ -5962,6 +6017,15 @@
       renderModalCrowdChart();
       renderModalDistance();
       refreshModalRouteDistance(false);
+      // v55: Kiểm tra đồng bộ tọa độ Biểu đồ giờ / Map Live với địa chỉ Mở Maps
+      checkAndSyncStoreMapConsistency(store, false).then(syncRes => {
+        if (state.activeModalStoreId !== store.id) return;
+        const noteEl = document.getElementById('modalDistanceNote');
+        if (!noteEl) return;
+        if (!syncRes.synced && typeof syncRes.driftKm === 'number' && syncRes.driftKm < 500) {
+          noteEl.innerHTML = `⚠️ <b>Phát hiện lệch ${syncRes.driftKm.toFixed(2)} km</b> giữa tọa độ Map Live/Biểu đồ giờ và địa chỉ Mở Maps! <button type="button" onclick="autoSyncCurrentModalStore()" class="ml-1 underline font-extrabold text-hl-red">⚡ Tự động đồng bộ ngay</button>`;
+        }
+      });
       document.getElementById('detailModal').classList.remove('hidden');
     }
 
