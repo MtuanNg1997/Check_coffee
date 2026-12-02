@@ -1,4 +1,4 @@
-# Coffee Tracking (v59) - Hướng dẫn chạy & đưa lên GitHub
+# Coffee Tracking (v60) - Hướng dẫn chạy & đưa lên GitHub
 
 ## Cấu trúc thư mục
 - `index.html`: Giao diện HTML & CSS (Tailwind + giao diện chính, modal, Nhật ký vận hành).
