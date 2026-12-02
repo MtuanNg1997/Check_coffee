@@ -1,6 +1,6 @@
 // ============================================================
-// Coffee Tracking (v59) - Toàn bộ logic ứng dụng & Chẩn đoán
-// Tách từ coffee-tracking-pin (59).html
+// Coffee Tracking (v60) - Toàn bộ logic ứng dụng & Chẩn đoán
+// Cập nhật từ coffee-tracking-v59-github (v60)
 // ============================================================
 
 /* ===== DIAGNOSTIC LOG / ERROR RECORDER v42 =====
@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-pin (59).html [v59]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v60]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -1248,7 +1248,7 @@ let state = {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v59';
+    const APP_VERSION = 'v60';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -4662,84 +4662,6 @@ let state = {
 
     function resetStorePage() { state.currentStorePage = 1; }
 
-    function toggleSmartQuietSort() {
-      resetStorePage();
-      state.smartQuietSort = !state.smartQuietSort;
-      const btn = document.getElementById('btnToggleSmartSort');
-      if (btn) {
-        btn.className = state.smartQuietSort
-          ? 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg border transition-all bg-emerald-600 text-white border-emerald-700 shadow-xs'
-          : 'text-[11px] font-extrabold px-2.5 py-1 rounded-lg border transition-all bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-100';
-        btn.textContent = state.smartQuietSort ? '✓ Đang xếp kèo thơm' : '⚡ Xếp kèo thơm';
-      }
-      renderStoreList();
-      showToast(state.smartQuietSort ? 'Đã xếp danh sách ưu tiên Highlands vắng 1–2h tới!' : 'Đã tắt xếp kèo thơm');
-    }
-
-    function toggleSmartQuietCollapse() {
-      state.smartQuietCollapsed = !state.smartQuietCollapsed;
-      const listEl = document.getElementById('smartQuietList');
-      const btn = document.getElementById('btnCollapseSmartWidget');
-      if (listEl) listEl.classList.toggle('hidden', state.smartQuietCollapsed);
-      if (btn) btn.textContent = state.smartQuietCollapsed ? 'Mở rộng' : 'Thu gọn';
-    }
-
-    function renderSmartQuietWidget(allEnrichedStores) {
-      const listEl = document.getElementById('smartQuietList');
-      const subEl = document.getElementById('smartQuietSubtitle');
-      if (!listEl) return;
-
-      const now = new Date();
-      const baseHour = state.simulatedHour !== null ? state.simulatedHour : (now.getHours() + now.getMinutes() / 60);
-      const h0 = Math.floor(baseHour);
-      const h1 = (h0 + 1) % 24;
-      const h2 = (h0 + 2) % 24;
-      if (subEl) {
-        subEl.textContent = `Khung ${String(h0).padStart(2, '0')}h → ${String(h2).padStart(2, '0')}h • Ưu tiên Highlands có chỗ & ổ cắm`;
-      }
-
-      const candidates = allEnrichedStores
-        .map(s => ({ ...s, crowdInfo: evaluateStoreCrowd(s) }))
-        .filter(s => s.crowdInfo.status !== 'closed' && s.crowdInfo.next1h !== null)
-        .sort((a, b) => b.crowdInfo.seatScore - a.crowdInfo.seatScore);
-
-      // Lấy top 3 kèo tốt nhất (ưu tiên ít nhất 2 quán Highlands nếu có quán Highlands mở cửa & vắng/vừa)
-      const hlTop = candidates.filter(s => s.crowdInfo.isHighlands && s.crowdInfo.avgNext2h <= 65).slice(0, 2);
-      const hlIds = new Set(hlTop.map(s => s.id));
-      const others = candidates.filter(s => !hlIds.has(s.id)).slice(0, 3 - hlTop.length);
-      const topPicks = [...hlTop, ...others].slice(0, 3);
-
-      if (!topPicks.length) {
-        listEl.innerHTML = `<p class="text-xs text-hl-brown/75 bg-white/80 rounded-xl p-2.5 border border-emerald-200">Hiện các quán đều đã đóng cửa hoặc chưa có khung giờ trống trong 1–2h tới.</p>`;
-        return;
-      }
-
-      listEl.innerHTML = topPicks.map((s, idx) => {
-        const gmapsDirUrl = buildSmartMapsLiveUrl(s);
-        const distBadge = s.distanceKm !== null
-          ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">📍 ${fmtKm(s, true)}</span>`
-          : '';
-        const socketIcon = s.socketLevel === 'high' ? '⚡ Nhiều ổ' : (s.socketLevel === 'medium' ? '🔌 Khá ổ' : '🪫 Ít ổ');
-        return `
-          <div class="bg-white/95 rounded-xl p-2.5 border ${s.crowdInfo.isHighlands ? 'border-hl-red/30' : 'border-emerald-200'} flex items-center justify-between gap-2 shadow-2xs">
-            <div class="min-w-0 flex-1 space-y-0.5 cursor-pointer" onclick="openStoreDetailModal('${s.id}')">
-              <div class="flex items-center gap-1 flex-wrap">
-                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded ${s.crowdInfo.isHighlands ? 'bg-hl-red text-white' : 'bg-emerald-700 text-white'}">#${idx + 1} ${s.crowdInfo.isHighlands ? 'Highlands' : escapeHTML(s.brand)}</span>
-                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900">${s.crowdInfo.label} → 2h tới ~${s.crowdInfo.avgNext2h}%</span>
-                ${distBadge}
-                <span class="text-[10px] font-semibold text-hl-brown/75">${socketIcon}</span>
-              </div>
-              <p class="text-xs font-extrabold text-hl-brown truncate">${escapeHTML(s.name)}</p>
-              <p class="text-[10px] font-semibold text-emerald-800 truncate">${escapeHTML(s.crowdInfo.forecastText)}</p>
-            </div>
-            <a href="${gmapsDirUrl}" target="_blank" rel="noopener noreferrer" class="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold px-2.5 py-2 rounded-xl shadow-xs active:scale-95 transition-transform">
-              🗺️ Đi ngay
-            </a>
-          </div>
-        `;
-      }).join('');
-    }
-
     function renderStoreList() {
       const container = document.getElementById('storeListContainer');
       const normalizedQuery = normalizeVietnamese(state.searchQuery);
@@ -4774,9 +4696,6 @@ let state = {
       const crowdCounts = { quiet: 0, moderate: 0, busy: 0, pinned: 0 };
       stores.forEach(s => { if (crowdCounts[s.crowdInfo.status] !== undefined) crowdCounts[s.crowdInfo.status]++; if (isPinned(s.id)) crowdCounts.pinned++; });
       renderCrowdStatusChips(crowdCounts);
-
-      // Cập nhật khung "Kèo Vắng 1–2h Tới" ngay đầu trang (luôn ưu tiên Highlands + vắng 1-2h tới + nhiều ổ cắm)
-      renderSmartQuietWidget(allEnriched);
 
       if (state.crowdFilter === 'pinned') stores = stores.filter(s => isPinned(s.id));
       else if (state.crowdFilter !== 'all') stores = stores.filter(s => s.crowdInfo.status === state.crowdFilter);
@@ -4856,7 +4775,6 @@ let state = {
             </div>
             ${store.crowdInfo.status !== 'closed' ? `<div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
               <span class="min-w-0 break-words">${escapeHTML(store.crowdInfo.forecastText)}</span>
-              ${(store.crowdInfo.avgNext2h <= 45 && store.socketLevel !== 'low') ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-600 text-white shrink-0">🎯 Kèo ngon</span>` : ''}
             </div>` : ''}
 
             <div class="space-y-1.5 min-w-0">
@@ -5989,6 +5907,276 @@ let state = {
       } catch (e) {}
     }
 
+
+    // ==================== QUẢN LÝ SOURCE CODE & CẬP NHẬT VERSION (GITHUB) ====================
+    const sourceImportState = {
+      files: {}, // { 'index.html': { name, content, size }, 'data.js': ..., 'app-logic.js': ... }
+      active: false
+    };
+
+    function computeNextVersionString(currentVer) {
+      const raw = String(currentVer || APP_VERSION || 'v60').trim();
+      // Khớp dạng v59 -> v60, v60 -> v61, hoặc v1.2 -> v1.3
+      const mPrefix = raw.match(/^(v?)(\d+)$/i);
+      if (mPrefix) {
+        const prefix = mPrefix[1] || 'v';
+        const nextNum = parseInt(mPrefix[2], 10) + 1;
+        return `${prefix}${nextNum}`;
+      }
+      const mSemver = raw.match(/^(v?\d+(?:\.\d+)*)\.(\d+)$/i);
+      if (mSemver) {
+        return `${mSemver[1]}.${parseInt(mSemver[2], 10) + 1}`;
+      }
+      const mTrailingNum = raw.match(/^(.*?)(\d+)$/);
+      if (mTrailingNum) {
+        return `${mTrailingNum[1]}${parseInt(mTrailingNum[2], 10) + 1}`;
+      }
+      return raw + '-v2';
+    }
+
+    function detectVersionInCode(content, fallbackVer) {
+      const text = String(content || '');
+      const mConst = text.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+      if (mConst) return mConst[1];
+      const mComment = text.match(/Coffee Tracking \((v\d+(?:\.\d+)*)\)/i);
+      if (mComment) return mComment[1];
+      return fallbackVer || APP_VERSION || 'v60';
+    }
+
+    function injectVersionIntoSourceContent(fileName, content, oldVer, newVer) {
+      let out = String(content || '');
+      const safeOld = String(oldVer || APP_VERSION || 'v60').trim();
+      const safeNew = String(newVer || '').trim();
+      if (!safeNew) return out;
+
+      if (fileName === 'app-logic.js') {
+        out = out.replace(/const\s+APP_VERSION\s*=\s*['"][^'"]+['"]\s*;/, `const APP_VERSION = '${safeNew}';`);
+        out = out.replace(/const\s+DIAG_VERSION_TAG\s*=\s*['"][^'"]+['"]\s*;/, `const DIAG_VERSION_TAG = 'coffee-tracking-github [${safeNew}]';`);
+        out = out.replace(/\/\/\s*Coffee Tracking\s*\([^)]+\)/, `// Coffee Tracking (${safeNew})`);
+      } else if (fileName === 'data.js') {
+        out = out.replace(/\/\/\s*Coffee Tracking\s*\([^)]+\)/, `// Coffee Tracking (${safeNew})`);
+      } else if (fileName === 'index.html') {
+        out = out.replace(/(id="appVersionBadge"[^>]*>)[^<]*(<\/span>)/, `$1${safeNew}$2`);
+        out = out.replace(/(id="srcMgrCurrentVerBadge"[^>]*>)[^<]*(<\/span>)/, `$1${safeNew}$2`);
+        out = out.replace(/(id="srcMgrOldVerText"[^>]*>)[^<]*(<\/strong>)/, `$1${safeNew}$2`);
+        out = out.replace(/(id="srcMgrSuggestedVerText"[^>]*>)[^<]*(<\/strong>)/, `$1${computeNextVersionString(safeNew)}$2`);
+      }
+
+      if (safeOld && safeOld !== safeNew) {
+        const escapedOld = safeOld.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        out = out.replace(new RegExp(`\\b${escapedOld}\\b`, 'g'), safeNew);
+      }
+      return out;
+    }
+
+    function renderSourceImportUi() {
+      const badge = document.getElementById('srcMgrCurrentVerBadge');
+      if (badge) badge.textContent = APP_VERSION;
+      const appBadge = document.getElementById('appVersionBadge');
+      if (appBadge) appBadge.textContent = APP_VERSION;
+
+      const listEl = document.getElementById('sourceImportStatusList');
+      const promptBox = document.getElementById('sourceVersionPromptBox');
+      const oldVerEl = document.getElementById('srcMgrOldVerText');
+      const sugVerEl = document.getElementById('srcMgrSuggestedVerText');
+      const inputEl = document.getElementById('srcMgrNewVersionInput');
+
+      const keys = Object.keys(sourceImportState.files);
+      if (!keys.length) {
+        sourceImportState.active = false;
+        if (listEl) {
+          listEl.innerHTML = '<div>Chưa chọn file mới nào. Bạn có thể chọn 1, 2 hoặc cả 3 file (<code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code>).</div>';
+        }
+        if (promptBox) promptBox.classList.add('hidden');
+        return;
+      }
+
+      sourceImportState.active = true;
+      let detectedOld = APP_VERSION;
+      if (sourceImportState.files['app-logic.js']) {
+        detectedOld = detectVersionInCode(sourceImportState.files['app-logic.js'].content, APP_VERSION);
+      } else if (sourceImportState.files['data.js']) {
+        detectedOld = detectVersionInCode(sourceImportState.files['data.js'].content, APP_VERSION);
+      }
+      const suggestedNext = computeNextVersionString(detectedOld);
+
+      if (listEl) {
+        listEl.innerHTML = keys.map(fn => {
+          const item = sourceImportState.files[fn];
+          const kb = Math.max(1, Math.round(item.size / 1024));
+          return `<div class="flex items-center justify-between bg-white px-2.5 py-1 rounded-lg border border-hl-brown/15">
+            <span class="font-mono font-bold text-emerald-800">✓ ${escapeHTML(fn)}</span>
+            <span class="text-[10px] text-hl-brown/70">${kb} KB</span>
+          </div>`;
+        }).join('');
+      }
+
+      if (oldVerEl) oldVerEl.textContent = detectedOld;
+      if (sugVerEl) sugVerEl.textContent = suggestedNext;
+      if (inputEl && !inputEl.dataset.userEdited) {
+        inputEl.value = suggestedNext;
+      }
+      if (promptBox) promptBox.classList.remove('hidden');
+    }
+
+    async function fetchLiveSourceTexts() {
+      const targetFiles = ['index.html', 'data.js', 'app-logic.js'];
+      const results = {};
+      for (const fn of targetFiles) {
+        if (sourceImportState.files[fn]) {
+          results[fn] = sourceImportState.files[fn].content;
+          continue;
+        }
+        try {
+          const res = await fetch(`./${fn}?t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            results[fn] = await res.text();
+            continue;
+          }
+        } catch (e) {}
+        if (fn === 'index.html' && document && document.documentElement) {
+          results[fn] = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        }
+      }
+      return results;
+    }
+
+    async function exportCurrentSourceFiles() {
+      opsLog('info', 'SRC-MGR', 'Export 3 file source gốc', `ver=${APP_VERSION}`);
+      showToast('⏳ Đang đóng gói 3 file source hiện tại...');
+      const filesMap = await fetchLiveSourceTexts();
+      const names = Object.keys(filesMap);
+      if (!names.length) {
+        showToast('⚠️ Không đọc được file source khi mở cục bộ (file://). Hãy mở qua link GitHub Pages hoặc VS Code Live Server.');
+        return;
+      }
+      names.forEach((fn, idx) => {
+        setTimeout(() => {
+          const mime = fn.endsWith('.html') ? 'text/html;charset=utf-8' : 'application/javascript;charset=utf-8';
+          triggerFileDownload(new Blob([filesMap[fn]], { type: mime }), fn);
+        }, idx * 280);
+      });
+      showToast(`✅ Đã xuất ${names.length} file source (${APP_VERSION})!`);
+    }
+
+    function handleSourceCodeImport(event) {
+      const fileList = Array.from((event && event.target && event.target.files) || []);
+      if (!fileList.length) return;
+
+      const allowed = new Set(['index.html', 'data.js', 'app-logic.js']);
+      let loadedCount = 0;
+      const skipped = [];
+
+      fileList.forEach(file => {
+        const lower = file.name.toLowerCase();
+        let canonical = null;
+        if (allowed.has(lower)) canonical = lower;
+        else if (lower.includes('index') && lower.endsWith('.html')) canonical = 'index.html';
+        else if (lower.includes('data') && lower.endsWith('.js')) canonical = 'data.js';
+        else if ((lower.includes('app-logic') || lower.includes('logic')) && lower.endsWith('.js')) canonical = 'app-logic.js';
+
+        if (!canonical) {
+          skipped.push(file.name);
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          sourceImportState.files[canonical] = {
+            name: canonical,
+            content: String(reader.result || ''),
+            size: file.size
+          };
+          loadedCount++;
+          const inputEl = document.getElementById('srcMgrNewVersionInput');
+          if (inputEl) delete inputEl.dataset.userEdited;
+          renderSourceImportUi();
+          opsLog('info', 'SRC-MGR', 'Import source file', `file=${canonical} size=${file.size}`);
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      if (skipped.length) {
+        showToast(`⚠️ Bỏ qua file không hợp lệ: ${skipped.join(', ')} (chỉ nhận index.html, data.js, app-logic.js)`);
+      }
+      if (event && event.target) event.target.value = '';
+    }
+
+    function cancelSourceCodeImport() {
+      sourceImportState.files = {};
+      sourceImportState.active = false;
+      const inputEl = document.getElementById('srcMgrNewVersionInput');
+      if (inputEl) {
+        inputEl.value = '';
+        delete inputEl.dataset.userEdited;
+      }
+      const fileInp = document.getElementById('sourceCodeImportInput');
+      if (fileInp) fileInp.value = '';
+      renderSourceImportUi();
+      opsLog('info', 'SRC-MGR', 'Hủy bỏ trạng thái Import source');
+      showToast('Đã hủy bỏ trạng thái Import, giữ nguyên bản hiện tại.');
+    }
+
+    async function applySourceCodeUpdate() {
+      const inputEl = document.getElementById('srcMgrNewVersionInput');
+      let targetVer = inputEl ? inputEl.value.trim() : '';
+
+      // Nếu người dùng bấm Update trực tiếp mà chưa Import (muốn bump version nhanh cho bản hiện tại)
+      if (!sourceImportState.active) {
+        const suggested = computeNextVersionString(APP_VERSION);
+        const promptVer = window.prompt(
+          `Bạn đang cập nhật nhanh từ phiên bản ${APP_VERSION}.\nNhập tên Version mới (gợi ý: ${suggested}):`,
+          suggested
+        );
+        if (promptVer === null) return;
+        targetVer = promptVer.trim() || suggested;
+      } else {
+        if (!targetVer) {
+          showToast('⚠️ Vui lòng nhập tên Version mới (ví dụ: v61) trước khi Update!');
+          if (inputEl) inputEl.focus();
+          return;
+        }
+      }
+
+      if (!/^v?[a-zA-Z0-9._-]+$/.test(targetVer)) {
+        showToast('⚠️ Tên Version chỉ nên gồm chữ, số, dấu chấm hoặc gạch ngang (ví dụ: v61, v60.1).');
+        return;
+      }
+
+      showToast(`⏳ Đang cập nhật Version → ${targetVer} và đóng gói file...`);
+      const liveFiles = await fetchLiveSourceTexts();
+      const mergedFiles = Object.assign({}, liveFiles);
+      Object.keys(sourceImportState.files).forEach(fn => {
+        mergedFiles[fn] = sourceImportState.files[fn].content;
+      });
+
+      const oldVer = sourceImportState.files['app-logic.js']
+        ? detectVersionInCode(sourceImportState.files['app-logic.js'].content, APP_VERSION)
+        : APP_VERSION;
+
+      const outputFiles = {};
+      Object.keys(mergedFiles).forEach(fn => {
+        outputFiles[fn] = injectVersionIntoSourceContent(fn, mergedFiles[fn], oldVer, targetVer);
+      });
+
+      const outNames = Object.keys(outputFiles);
+      if (!outNames.length) {
+        showToast('⚠️ Không tìm thấy nội dung file để xuất. Hãy Import ít nhất 1 file hoặc mở trên GitHub Pages.');
+        return;
+      }
+
+      outNames.forEach((fn, idx) => {
+        setTimeout(() => {
+          const mime = fn.endsWith('.html') ? 'text/html;charset=utf-8' : 'application/javascript;charset=utf-8';
+          triggerFileDownload(new Blob([outputFiles[fn]], { type: mime }), fn);
+        }, idx * 300);
+      });
+
+      opsLog('info', 'SRC-MGR', 'Update & xuất bản version mới', `old=${oldVer} new=${targetVer} files=${outNames.join(',')}`);
+      cancelSourceCodeImport();
+      showToast(`🚀 Đã xuất ${outNames.length} file bản ${targetVer}! Hãy kéo thả vào GitHub để hoàn tất.`);
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       initDynamicAppLogoAndManifest();
       const nowMs = Date.now();
@@ -6089,6 +6277,11 @@ let state = {
         opsLog('warn', 'APP', 'Đang mở từ file cục bộ', location.protocol);
         showBanner('warning', 'Bạn đang mở app từ file (Zalo / Tải xuống)', 'Khi quay lại từ Google Maps, Chrome có thể không mở lại được file này (lỗi ERR_FILE_NOT_FOUND) và dữ liệu có thể khác bản trên github.io. Hãy mở app bằng đường dẫn github.io của bạn.');
       }
+      const verInputEl = document.getElementById('srcMgrNewVersionInput');
+      if (verInputEl) {
+        verInputEl.addEventListener('input', () => { verInputEl.dataset.userEdited = '1'; });
+      }
+      renderSourceImportUi();
       updateRealtimeClock();
       liveClockTimer = setInterval(updateRealtimeClock, 1000);
     });

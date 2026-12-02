@@ -97,6 +97,8 @@
             <div class="flex items-center gap-1.5 flex-wrap">
               <p class="text-[11px] text-white/85 font-medium" id="headerSubtitle">Bình Tân • Tân Phú • Q.5 • Q.6</p>
               <span class="text-white/50 text-[10px]">•</span>
+              <span id="appVersionBadge" class="inline-flex items-center text-[10px] font-extrabold text-amber-200 bg-black/25 px-1.5 py-0.5 rounded">v60</span>
+              <span class="text-white/50 text-[10px]">•</span>
               <span id="liveClockBadge" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-black/20 px-2 py-0.5 rounded-md tabular-nums">
                 <i class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></i>
                 <span id="liveClockText">--:--:--</span>
@@ -366,6 +368,72 @@
             <input type="radio" name="visitBadgeMode" value="30days" onchange="changeVisitBadgeMode(this.value)" class="mt-0.5 accent-hl-red">
             <span><strong>Reset sau 30 ngày:</strong> Chỉ đếm số lần ghé trong 30 ngày gần nhất (còn nằm trong danh sách nhật ký chính).</span>
           </label>
+        </div>
+      </div>
+      <!-- Quản lý Source Code & Cập nhật Version (GitHub) -->
+      <div class="bg-white rounded-2xl p-4 border border-hl-brown/15 shadow-sm space-y-3" id="sourceVersionManagerCard">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-hl-brown flex items-center gap-1.5">
+            <span>🚀</span>
+            <span>Quản lý Source Code &amp; Version (GitHub)</span>
+          </h3>
+          <span id="srcMgrCurrentVerBadge" class="text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-lg bg-hl-red/10 text-hl-red border border-hl-red/20">v60</span>
+        </div>
+        <p class="text-xs text-hl-brown/75 leading-relaxed">
+          Xuất nhanh bộ 3 file source hiện tại (<code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code>) hoặc nạp file đã chỉnh sửa để tự động tăng số Version và đóng gói đưa lên <a href="https://github.com/MtuanNg1997/Check_coffee" target="_blank" rel="noopener" class="text-hl-red font-bold underline">GitHub</a>.
+        </p>
+
+        <!-- Bước 1: Export Source hiện tại -->
+        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-hl-brown">1️⃣ Export Source đang chạy</span>
+            <button type="button" onclick="exportCurrentSourceFiles()" class="bg-hl-brown hover:bg-hl-brownLight text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs active:scale-95 transition-transform">
+              ⬇ Export 3 file gốc
+            </button>
+          </div>
+          <p class="text-[11px] text-hl-brown/70">Tải đồng thời <code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code> hiện tại về máy (dùng khi mở từ GitHub Pages).</p>
+        </div>
+
+        <!-- Bước 2: Import file mới -->
+        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-hl-brown">2️⃣ Import file đã sửa</span>
+            <label class="bg-white hover:bg-hl-sand text-hl-brown border border-hl-brown/20 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer shadow-xs active:scale-95 transition-transform">
+              <span>📂 Chọn file (.html / .js)</span>
+              <input type="file" id="sourceCodeImportInput" multiple accept=".html,.js,text/html,application/javascript,text/javascript" class="hidden" onchange="handleSourceCodeImport(event)">
+            </label>
+          </div>
+          <div id="sourceImportStatusList" class="text-[11px] text-hl-brown/75 space-y-1">
+            <div>Chưa chọn file mới nào. Bạn có thể chọn 1, 2 hoặc cả 3 file (<code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code>).</div>
+          </div>
+
+          <!-- Hộp cảnh báo nhắc đổi Version khi có trạng thái Import -->
+          <div id="sourceVersionPromptBox" class="hidden bg-amber-50 border-2 border-amber-400 rounded-xl p-3 space-y-2.5">
+            <div class="flex items-start gap-2">
+              <span class="text-base leading-none">⚠️</span>
+              <div class="text-xs text-amber-950 space-y-1">
+                <p class="font-extrabold">Phát hiện bạn vừa Import source code mới!</p>
+                <p>Hãy kiểm tra &amp; xác nhận đổi tên Version (hiện tại: <strong id="srcMgrOldVerText" class="text-hl-red">v60</strong> → gợi ý: <strong id="srcMgrSuggestedVerText" class="text-emerald-700">v61</strong>) trước khi bấm Update.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="srcMgrNewVersionInput" class="text-xs font-bold text-amber-950 shrink-0">Version mới:</label>
+              <input type="text" id="srcMgrNewVersionInput" placeholder="v61" class="flex-1 min-w-0 bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 text-xs font-mono font-bold text-hl-brown focus:outline-none focus:border-hl-red">
+              <button type="button" onclick="cancelSourceCodeImport()" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 text-xs font-bold px-3 py-1.5 rounded-xl shrink-0">
+                ✕ Hủy bỏ
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bước 3: Update & Đẩy lên GitHub -->
+        <div class="flex flex-wrap items-center gap-2 pt-0.5">
+          <button type="button" id="btnApplySourceUpdate" onclick="applySourceCodeUpdate()" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white text-xs font-extrabold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform">
+            <span>⚡ Update &amp; Xuất file Version mới</span>
+          </button>
+          <a href="https://github.com/MtuanNg1997/Check_coffee/upload/main" target="_blank" rel="noopener" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform" title="Mở trang tải file lên GitHub">
+            <span>↗ Mở GitHub</span>
+          </a>
         </div>
       </div>
 

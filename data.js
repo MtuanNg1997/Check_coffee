@@ -1,5 +1,5 @@
 // ============================================================
-// Coffee Tracking (v59) - Dữ liệu quán mặc định & Cấu hình lưu trữ
+// Coffee Tracking (v60) - Dữ liệu quán mặc định & Cấu hình lưu trữ
 // Tách từ coffee-tracking-pin (59).html
 // ============================================================
 
