@@ -6193,8 +6193,9 @@ let state = {
       const rawArchive = safeLoadJSON(STORAGE_KEYS.ARCHIVE_30D, []);
       state.deletedIds = safeLoadJSON(STORAGE_KEYS.DELETED_IDS, {});
       state.visitStats = safeLoadJSON(STORAGE_KEYS.VISIT_STATS, {});
-      state.visitBadgeMode = window.localStorage.getItem(STORAGE_KEYS.VISIT_BADGE_MODE) || 'persistent';
-      const modeRadio = document.querySelector(`input[name="visitBadgeMode"][value="${state.visitBadgeMode}"]`);
+      const rawVisitMode = (window.localStorage.getItem(STORAGE_KEYS.VISIT_BADGE_MODE) || '').replace(/^"+|"+$/g, '');
+      state.visitBadgeMode = rawVisitMode === '30days' ? '30days' : 'persistent';
+      const modeRadio = document.querySelector(`input[name="visitBadgeMode"][value="${CSS.escape(state.visitBadgeMode)}"]`);
       if (modeRadio) modeRadio.checked = true;
 
       state.customStores = Array.isArray(safeLoadJSON(STORAGE_KEYS.CUSTOM_STORES, [])) ? safeLoadJSON(STORAGE_KEYS.CUSTOM_STORES, []) : [];
