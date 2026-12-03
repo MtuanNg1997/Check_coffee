@@ -97,7 +97,7 @@
             <div class="flex items-center gap-1.5 flex-wrap">
               <p class="text-[11px] text-white/85 font-medium" id="headerSubtitle">Bình Tân • Tân Phú • Q.5 • Q.6</p>
               <span class="text-white/50 text-[10px]">•</span>
-              <span id="appVersionBadge" class="inline-flex items-center text-[10px] font-extrabold text-amber-200 bg-black/25 px-1.5 py-0.5 rounded">v60</span>
+              <span id="appVersionBadge" class="inline-flex items-center text-[10px] font-extrabold text-amber-200 bg-black/25 px-1.5 py-0.5 rounded">v61</span>
               <span class="text-white/50 text-[10px]">•</span>
               <span id="liveClockBadge" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-black/20 px-2 py-0.5 rounded-md tabular-nums">
                 <i class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></i>
@@ -107,12 +107,20 @@
           </div>
         </div>
 
-        <button id="btnLocateMe" onclick="requestUserLocation()" class="flex items-center gap-1.5 bg-white text-hl-red hover:bg-hl-cream active:scale-95 transition-all px-3 py-2 rounded-xl text-xs font-bold shadow-sm shrink-0">
-          <svg id="gpsIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41M12 8a4 4 0 100 8 4 4 0 000-8z"/>
-          </svg>
-          <span id="gpsBtnText">Tìm ✓</span>
-        </button>
+        <div class="flex flex-col items-end gap-1 shrink-0 max-w-[48%]">
+          <button id="btnLocateMe" onclick="requestUserLocation()" class="flex items-center gap-1.5 bg-white text-hl-red hover:bg-hl-cream active:scale-95 transition-all px-3 py-2 rounded-xl text-xs font-bold shadow-sm shrink-0">
+            <svg id="gpsIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+            </svg>
+            <span id="gpsBtnText">Tìm</span>
+          </button>
+          <div id="headerGpsDisplay" onclick="requestUserLocation()" title="Bấm để cập nhật GPS hiện tại của tôi" class="cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold text-white/95 bg-black/25 hover:bg-black/35 px-2 py-0.5 rounded-md tabular-nums max-w-full truncate">
+            <span id="headerGpsText" class="truncate">📍 GPS: Chưa định vị</span>
+          </div>
+          <a id="headerOpenGmapsBtn" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" onclick="return openHeaderGpsInGoogleMaps(event)" title="Mở Google Maps tại đúng tọa độ GPS này để đối chiếu" class="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-200 hover:text-white bg-black/30 hover:bg-black/45 border border-white/20 px-2 py-0.5 rounded-md transition-colors max-w-full truncate">
+            <span>🗺️ Xem trên Google Maps ↗</span>
+          </a>
+        </div>
       </div>
 
       <div id="searchBarContainer" class="mt-2.5 relative">
@@ -207,6 +215,7 @@
       <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm space-y-2.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <button onclick="toggleFilter('socket', 'all')" data-socket="all" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-brown text-white">Tất cả ổ cắm</button>
+          <button type="button" id="btnMixStores" onclick="mixStoreOrder()" title="Xáo trộn ngẫu nhiên thứ tự các quán" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-amber-100 text-amber-950 border border-amber-300 hover:bg-amber-200 active:scale-95">🎲 Mix</button>
           <button onclick="toggleFilter('socket', 'high')" data-socket="high" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">⚡ Nhiều ổ cắm</button>
           <button onclick="toggleFilter('socket', 'medium')" data-socket="medium" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">🔌 Khá/Trung bình</button>
           <div id="crowdStatusChips" class="w-full flex flex-wrap items-center gap-1.5"></div>
@@ -377,7 +386,7 @@
             <span>🚀</span>
             <span>Quản lý Source Code &amp; Version (GitHub)</span>
           </h3>
-          <span id="srcMgrCurrentVerBadge" class="text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-lg bg-hl-red/10 text-hl-red border border-hl-red/20">v60</span>
+          <span id="srcMgrCurrentVerBadge" class="text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-lg bg-hl-red/10 text-hl-red border border-hl-red/20">v61</span>
         </div>
         <p class="text-xs text-hl-brown/75 leading-relaxed">
           Xuất nhanh bộ 3 file source hiện tại (<code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code>) hoặc nạp file đã chỉnh sửa để tự động tăng số Version và đóng gói đưa lên <a href="https://github.com/MtuanNg1997/Check_coffee" target="_blank" rel="noopener" class="text-hl-red font-bold underline">GitHub</a>.
@@ -413,7 +422,7 @@
               <span class="text-base leading-none">⚠️</span>
               <div class="text-xs text-amber-950 space-y-1">
                 <p class="font-extrabold">Phát hiện bạn vừa Import source code mới!</p>
-                <p>Hãy kiểm tra &amp; xác nhận đổi tên Version (hiện tại: <strong id="srcMgrOldVerText" class="text-hl-red">v60</strong> → gợi ý: <strong id="srcMgrSuggestedVerText" class="text-emerald-700">v61</strong>) trước khi bấm Update.</p>
+                <p>Hãy kiểm tra &amp; xác nhận đổi tên Version (hiện tại: <strong id="srcMgrOldVerText" class="text-hl-red">v61</strong> → gợi ý: <strong id="srcMgrSuggestedVerText" class="text-emerald-700">v61</strong>) trước khi bấm Update.</p>
               </div>
             </div>
             <div class="flex items-center gap-2">

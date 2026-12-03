@@ -1,6 +1,6 @@
 // ============================================================
-// Coffee Tracking (v60) - Toàn bộ logic ứng dụng & Chẩn đoán
-// Cập nhật từ coffee-tracking-v59-github (v60)
+// Coffee Tracking (v61) - Toàn bộ logic ứng dụng & Chẩn đoán
+// Cập nhật từ coffee-tracking-v59-github (v61)
 // ============================================================
 
 /* ===== DIAGNOSTIC LOG / ERROR RECORDER v42 =====
@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-github [v60]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v61]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -425,6 +425,8 @@ let state = {
       simulatedHour: null,
       userLocation: null,
       sortByDistance: false,
+      mixMode: false,
+      mixedOrderMap: {},
       smartQuietSort: false,
       smartQuietCollapsed: false,
       deviceId: '',
@@ -1248,7 +1250,7 @@ let state = {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v60';
+    const APP_VERSION = 'v61';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -1350,7 +1352,95 @@ let state = {
       return { lat: pin.lat, lng: pin.lng, label: '📌 Tọa độ hiệu chuẩn', isLive: false };
     }
 
+    function updateHeaderGpsBadge() {
+      const gpsTextEl = document.getElementById('headerGpsText');
+      const gpsBoxEl = document.getElementById('headerGpsDisplay');
+      const gmapsBtnEl = document.getElementById('headerOpenGmapsBtn');
+      const gpsBtnTextEl = document.getElementById('gpsBtnText');
+      if (!gpsTextEl) return;
+
+      const hasValidLoc = state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number';
+      if (gpsBtnTextEl && !gpsBtnTextEl.textContent.includes('Đang') && !gpsBtnTextEl.textContent.includes('Thử')) {
+        gpsBtnTextEl.textContent = hasValidLoc ? 'Tìm ✓' : 'Tìm';
+      }
+
+      if (hasValidLoc) {
+        const lat = state.userLocation.lat;
+        const lng = state.userLocation.lng;
+        const accStr = state.userLocation.acc ? ` (±${Math.round(state.userLocation.acc)}m)` : '';
+        gpsTextEl.textContent = `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}${accStr}`;
+        if (gpsBoxEl) {
+          gpsBoxEl.className = 'cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold text-emerald-100 bg-black/30 hover:bg-black/40 px-2 py-0.5 rounded-md tabular-nums max-w-full truncate';
+        }
+        if (gmapsBtnEl) {
+          const latStr = lat.toFixed(6);
+          const lngStr = lng.toFixed(6);
+          gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${latStr},${lngStr}`;
+          gmapsBtnEl.title = `Mở Google Maps kiểm tra tọa độ ${latStr}, ${lngStr}`;
+          gmapsBtnEl.className = 'inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-200 hover:text-white bg-black/35 hover:bg-black/50 border border-amber-300/40 px-2 py-0.5 rounded-md transition-colors max-w-full truncate';
+        }
+      } else {
+        gpsTextEl.textContent = '📍 GPS: Chưa định vị';
+        if (gpsBoxEl) {
+          gpsBoxEl.className = 'cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold text-white/90 bg-black/25 hover:bg-black/35 px-2 py-0.5 rounded-md tabular-nums max-w-full truncate';
+        }
+        if (gmapsBtnEl) {
+          const pin = getActiveHomePin();
+          gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${pin.lat.toFixed(6)},${pin.lng.toFixed(6)}`;
+          gmapsBtnEl.title = 'Chưa bấm Tìm GPS — bấm để mở vị trí mặc định trên Google Maps';
+          gmapsBtnEl.className = 'inline-flex items-center gap-1 text-[10px] font-bold text-white/80 hover:text-white bg-black/20 hover:bg-black/35 border border-white/15 px-2 py-0.5 rounded-md transition-colors max-w-full truncate';
+        }
+      }
+    }
+
+    function openHeaderGpsInGoogleMaps(event) {
+      const hasValidLoc = state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number';
+      const target = hasValidLoc ? state.userLocation : getActiveHomePin();
+      const url = `https://www.google.com/maps/search/?api=1&query=${target.lat.toFixed(6)},${target.lng.toFixed(6)}`;
+      const btn = document.getElementById('headerOpenGmapsBtn');
+      if (btn) btn.href = url;
+      opsLog('info', 'HEADER-MAPS', 'Mở Google Maps kiểm tra tọa độ GPS', `${target.lat.toFixed(6)},${target.lng.toFixed(6)} live=${Boolean(hasValidLoc)}`);
+      if (!hasValidLoc) {
+        showToast('Chưa định vị GPS mới — đang mở tọa độ mốc hiệu chuẩn trên Google Maps.');
+      }
+      return true;
+    }
+
+    function updateMixButtonUi() {
+      const btn = document.getElementById('btnMixStores');
+      if (!btn) return;
+      if (state.mixMode) {
+        btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition-all bg-hl-red text-white border border-hl-redDark shadow-xs active:scale-95';
+        btn.textContent = '🎲 Mix ✓';
+      } else {
+        btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-amber-100 text-amber-950 border border-amber-300 hover:bg-amber-200 active:scale-95';
+        btn.textContent = '🎲 Mix';
+      }
+    }
+
+    function mixStoreOrder() {
+      const allStores = getEnrichedStores();
+      const ids = allStores.map(s => s.id);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = ids[i];
+        ids[i] = ids[j];
+        ids[j] = tmp;
+      }
+      const orderMap = {};
+      ids.forEach((id, idx) => { orderMap[id] = idx; });
+      state.mixedOrderMap = orderMap;
+      state.mixMode = true;
+      state.sortByDistance = false;
+      resetStorePage();
+      updateMixButtonUi();
+      renderStoreList();
+      opsLog('info', 'MIX', 'Xáo trộn ngẫu nhiên danh sách quán', `tong=${ids.length}`);
+      showToast('🎲 Đã xáo trộn ngẫu nhiên thứ tự các quán! Bấm "Tìm" để xếp lại quán gần bạn.');
+    }
+
     function updateLiveGpsStatusUi() {
+      updateHeaderGpsBadge();
       const statusEl = document.getElementById('liveGpsStatusText');
       const watchBtn = document.getElementById('btnToggleLiveWatch');
       if (statusEl) {
@@ -3272,7 +3362,7 @@ let state = {
         const snap = JSON.parse(window.localStorage.getItem('ct_session_v1') || 'null');
         if (!snap || Date.now() - snap.t > 6 * 3600 * 1000) return;
         const fresh = Date.now() - snap.t < 30 * 60 * 1000;
-        if (fresh && snap.loc && typeof snap.loc.lat === 'number') { state.userLocation = snap.loc; state.sortByDistance = Boolean(snap.sort); resetRoadCache(); }
+        if (fresh && snap.loc && typeof snap.loc.lat === 'number') { state.userLocation = snap.loc; state.sortByDistance = Boolean(snap.sort); resetRoadCache(); updateHeaderGpsBadge(); }
         if (snap.group && getGroupById(snap.group)) { state.selectedGroupId = snap.group; state.selectedBrand = 'all'; state.selectedSubBrandKey = snap.sub || null; }
         else if (snap.brand) state.selectedBrand = snap.brand;
         if (['all', 'quiet', 'moderate', 'busy', 'pinned'].includes(snap.crowd)) state.crowdFilter = snap.crowd;
@@ -4393,6 +4483,10 @@ let state = {
       const moved = !state.userLocation || calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, next.lat, next.lng) > 0.08;
       state.userLocation = next;
       state.sortByDistance = true;
+      state.mixMode = false;
+      state.mixedOrderMap = {};
+      updateMixButtonUi();
+      updateHeaderGpsBadge();
       if (moved) resetRoadCache(); else roadCache.tried = new Set();
       resetStorePage();
       renderStoreList();
@@ -4426,6 +4520,8 @@ let state = {
       if (currentKeyword) {
         window.open(buildGoogleMapsSearchUrl(currentKeyword, state.userLocation), '_blank', 'noopener,noreferrer');
       }
+      state.mixMode = false;
+      updateMixButtonUi();
       opsLog('info', 'TIM', 'Bấm Tìm GPS', currentKeyword ? 'co tu khoa (mo Maps)' : 'khong tu khoa');
       const btnText = document.getElementById('gpsBtnText');
       if (!navigator.geolocation) {
@@ -4460,7 +4556,7 @@ let state = {
         }
       }
 
-      if (btnText) btnText.textContent = 'Tìm ✓';
+      if (btnText) btnText.textContent = (state.userLocation && typeof state.userLocation.lat === 'number') ? 'Tìm ✓' : 'Tìm';
       const fallbackFix = bestFix || (state.userLocation ? { lat: state.userLocation.lat, lng: state.userLocation.lng, acc: 2500 } : null);
       if (fallbackFix) {
         pendingUnstableGpsFix = fallbackFix;
@@ -4702,26 +4798,36 @@ let state = {
       // Luôn giữ quán đã ghim lên đầu trang
       stores.sort((a, b) => (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0));
 
-      if (state.sortByDistance && state.userLocation) {
+      if (state.mixMode && state.mixedOrderMap && Object.keys(state.mixedOrderMap).length > 0) {
+        stores.sort((a, b) => {
+          const pinDiff = (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          const idxA = state.mixedOrderMap[a.id] !== undefined ? state.mixedOrderMap[a.id] : 999999;
+          const idxB = state.mixedOrderMap[b.id] !== undefined ? state.mixedOrderMap[b.id] : 999999;
+          return idxA - idxB;
+        });
+      } else if (state.sortByDistance && state.userLocation) {
         const toleranceKm = state.userLocation.toleranceKm || 0;
         const maxRadiusKm = 10 + toleranceKm; // <= 10km (cộng tối đa 3km sai số nếu người dùng bấm Chấp nhận)
-        const isCustomGroup = Boolean(state.selectedGroupId);
 
         stores.sort((a, b) => {
           const pinDiff = (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0);
           if (pinDiff !== 0) return pinDiff;
 
-          const aNear = a.distanceKm !== null && a.distanceKm <= maxRadiusKm;
-          const bNear = b.distanceKm !== null && b.distanceKm <= maxRadiusKm;
+          const aHasDist = a.distanceKm !== null && !a.distanceUnknown && isFinite(a.distanceKm);
+          const bHasDist = b.distanceKm !== null && !b.distanceUnknown && isFinite(b.distanceKm);
+          if (aHasDist !== bHasDist) return aHasDist ? -1 : 1;
 
-          // Đưa các quán <= 10km nhảy lên đầu trang (ngay sau quán ghim)
+          const aNear = aHasDist && a.distanceKm <= maxRadiusKm;
+          const bNear = bHasDist && b.distanceKm <= maxRadiusKm;
+
+          // Đưa các quán/khu vực gần tôi (<= 10km) lên đầu danh sách ngay sau quán Ghim
           if (aNear !== bNear) return aNear ? -1 : 1;
 
-          // Nếu là nhóm thương hiệu (vd: Highlands Coffee) -> sắp xếp từ gần đến xa
-          if (!isCustomGroup && aNear && bNear) {
-            return (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999);
+          // Sắp xếp chính xác từ gần đến xa theo khoảng cách tới vị trí hiện tại
+          if (aHasDist && bHasDist) {
+            return a.distanceKm - b.distanceKm;
           }
-          // Nếu là nhóm tự tạo (vd: "coffee sáng") -> giữ thứ tự tự nhiên/độ vắng trong nhóm
           return 0;
         });
         fetchRoadDistancesFor(stores.slice(0, 80));
@@ -5575,7 +5681,7 @@ let state = {
     function setSimulatedHour(hourVal) { resetStorePage(); state.simulatedHour = hourVal; renderTimeSimulatorChips(); renderStoreList(); }
     function handleSearchInput(val) { resetStorePage(); state.searchQuery = val; document.getElementById('btnClearSearch').classList.toggle('hidden', !val); renderStoreList(); }
     function clearSearch() { resetStorePage(); state.searchQuery = ''; document.getElementById('searchInput').value = ''; document.getElementById('btnClearSearch').classList.add('hidden'); renderStoreList(); }
-    function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.simulatedHour = null; clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
+    function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.simulatedHour = null; state.mixMode = false; state.mixedOrderMap = {}; updateMixButtonUi(); clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
     function closeModal(modalId) { document.getElementById(modalId).classList.add('hidden'); if (modalId === 'overwriteCoordsModal') { try { owAwaitingMapsStoreId = null; } catch (e) {} } }
     function updateJournalBadge() { const badge = document.getElementById('journalBadge'); badge.textContent = state.journal.length; badge.classList.toggle('hidden', state.journal.length === 0); }
     function escapeHTML(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -5915,8 +6021,8 @@ let state = {
     };
 
     function computeNextVersionString(currentVer) {
-      const raw = String(currentVer || APP_VERSION || 'v60').trim();
-      // Khớp dạng v59 -> v60, v60 -> v61, hoặc v1.2 -> v1.3
+      const raw = String(currentVer || APP_VERSION || 'v61').trim();
+      // Khớp dạng v59 -> v61, v61 -> v61, hoặc v1.2 -> v1.3
       const mPrefix = raw.match(/^(v?)(\d+)$/i);
       if (mPrefix) {
         const prefix = mPrefix[1] || 'v';
@@ -5940,12 +6046,12 @@ let state = {
       if (mConst) return mConst[1];
       const mComment = text.match(/Coffee Tracking \((v\d+(?:\.\d+)*)\)/i);
       if (mComment) return mComment[1];
-      return fallbackVer || APP_VERSION || 'v60';
+      return fallbackVer || APP_VERSION || 'v61';
     }
 
     function injectVersionIntoSourceContent(fileName, content, oldVer, newVer) {
       let out = String(content || '');
-      const safeOld = String(oldVer || APP_VERSION || 'v60').trim();
+      const safeOld = String(oldVer || APP_VERSION || 'v61').trim();
       const safeNew = String(newVer || '').trim();
       if (!safeNew) return out;
 
@@ -6139,7 +6245,7 @@ let state = {
       }
 
       if (!/^v?[a-zA-Z0-9._-]+$/.test(targetVer)) {
-        showToast('⚠️ Tên Version chỉ nên gồm chữ, số, dấu chấm hoặc gạch ngang (ví dụ: v61, v60.1).');
+        showToast('⚠️ Tên Version chỉ nên gồm chữ, số, dấu chấm hoặc gạch ngang (ví dụ: v61, v61.1).');
         return;
       }
 
@@ -6253,6 +6359,7 @@ let state = {
 
       migrateAutoSyncedCoordsV56();
       restoreSessionSnapshot();
+      updateHeaderGpsBadge();
       renderBrandChips();
       renderTimeSimulatorChips();
       updateJournalBadge();
