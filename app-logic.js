@@ -1,6 +1,6 @@
 // ============================================================
-// Coffee Tracking (v61) - Toàn bộ logic ứng dụng & Chẩn đoán
-// Cập nhật từ coffee-tracking-v59-github (v61)
+// Coffee Tracking (v62) - Toàn bộ logic ứng dụng & Chẩn đoán mật độ đa nhân tố
+// Cập nhật từ coffee-tracking-v61-github (v62)
 // ============================================================
 
 /* ===== DIAGNOSTIC LOG / ERROR RECORDER v42 =====
@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-github [v61]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v62]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -423,6 +423,9 @@ let state = {
       groupNameCtx: null,
       searchQuery: '',
       simulatedHour: null,
+      crowdWeather: 'normal',
+      crowdFlashSale: false,
+      crowdNewTrend: false,
       userLocation: null,
       sortByDistance: false,
       mixMode: false,
@@ -1250,7 +1253,7 @@ let state = {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v61';
+    const APP_VERSION = 'v62';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -3554,11 +3557,32 @@ let state = {
           canonicalDisplayMap.set(brandKey, hasCustomBrand ? rawBrand : formatBrandDisplayTitle(rawBrand));
         }
 
+// Kiểm tra xem tọa độ của quán có hợp lệ không
         const coordsOk = !isCoordSuspicious(store, coordCounts);
-        const straightKm = (state.userLocation && coordsOk) ? calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng) : null;
-        const roadKm = (state.userLocation && coordsOk && roadCacheValid(store)) ? roadCache.map[store.id] : null;
-        const distance = straightKm === null ? null : (roadKm !== null ? roadKm : straightKm * ROAD_FACTOR);
+        
+        // Kiểm tra xem quán này đã được xác thực chuẩn (từ Mở Maps / tay) hay chỉ là máy tự đoán
+        const isTrusted = isCoordTrusted(store);
+
+        // Tính khoảng cách đường chim bay (km) từ vị trí của bạn tới quán
+        const straightKm = (state.userLocation && coordsOk) 
+          ? calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng) 
+          : null;
+          
+        // Lấy khoảng cách đường chạy xe thực tế từ bộ nhớ đệm OSRM (nếu đã tải xong)
+        const roadKm = (state.userLocation && coordsOk && roadCacheValid(store)) 
+          ? roadCache.map[store.id] 
+          : null;
+          
+        // Nếu chưa có đường chạy xe thực tế, tạm tính bằng đường chim bay nhân hệ số 1.14
+        let distance = straightKm === null ? null : (roadKm !== null ? roadKm : straightKm * ROAD_FACTOR);
         const distanceIsRoad = roadKm !== null;
+
+        // [CHỐNG NHẢY TOP SAI] Nếu quán có khoảng cách quá gần (< 0.5 km) 
+        // NHƯNG tọa độ lại là đồ tự đoán (chưa xác thực Mở Maps), cộng thêm 0.3km phạt 
+        // để nhường vị trí Top 1 cho những quán đã được xác thực chuẩn xác (như Trung Nguyên Legend)
+        if (distance !== null && distance < 0.5 && !isTrusted) {
+          distance += 0.3; 
+        }
         const sizeCat = sizeOverride?.sizeCategory || store.sizeCategory || inferSizeFromStoreType(store.storeType);
         const sizeInfo = getSizeInfo(sizeCat, sizeOverride?.capacityEstimate || store.capacityEstimate);
         return {
@@ -4322,28 +4346,315 @@ let state = {
       showToast('Đã khôi phục tên gốc!');
     }
 
-    function getCrowdAtHour(store, hourFloat, isWeekend) {
-      if (hourFloat < store.openHour || hourFloat >= store.closeHour) return null;
+    // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v62) ====================
+    const CROWD_CLUSTERS = {
+      MALL_RETAIL: {
+        key: 'MALL_RETAIL',
+        label: 'TTTM / Khu mua sắm',
+        shortLabel: '🏬 TTTM',
+        appConversionMultiplier: 1.12,
+        weekendShift: 19,
+        holidayShift: 26,
+        rainDineInShift: 8,
+        rainAppShift: 14,
+        hotDineInShift: 16,
+        baselineCurveWeekday: [0, 0, 22, 34, 46, 58, 74, 68, 52, 46, 52, 68, 82, 88, 84, 62, 22],
+        baselineCurveWeekend: [0, 0, 34, 52, 74, 84, 92, 92, 86, 86, 92, 95, 95, 95, 90, 72, 26]
+      },
+      OFFICE_CORE: {
+        key: 'OFFICE_CORE',
+        label: 'Cụm Văn phòng / Hành chính',
+        shortLabel: '🏢 Văn phòng',
+        appConversionMultiplier: 1.38,
+        weekendShift: -21,
+        holidayShift: -28,
+        rainDineInShift: -16,
+        rainAppShift: 28,
+        hotDineInShift: 12,
+        baselineCurveWeekday: [24, 58, 82, 68, 44, 42, 76, 66, 38, 34, 42, 52, 60, 68, 64, 42, 18],
+        baselineCurveWeekend: [12, 24, 38, 44, 42, 38, 42, 40, 36, 38, 44, 48, 52, 54, 48, 34, 15]
+      },
+      STUDY_WORK_HUB: {
+        key: 'STUDY_WORK_HUB',
+        label: 'Không gian 2 tầng / Học tập & Laptop',
+        shortLabel: '💻 Study/Work',
+        appConversionMultiplier: 1.18,
+        weekendShift: 8,
+        holidayShift: 12,
+        rainDineInShift: -8,
+        rainAppShift: 22,
+        hotDineInShift: 14,
+        baselineCurveWeekday: [22, 48, 72, 66, 52, 46, 62, 58, 44, 42, 50, 58, 68, 78, 78, 58, 28],
+        baselineCurveWeekend: [25, 50, 76, 82, 72, 64, 60, 60, 62, 66, 74, 80, 84, 86, 82, 62, 32]
+      },
+      RESIDENTIAL_LOCAL: {
+        key: 'RESIDENTIAL_LOCAL',
+        label: 'Khu dân cư / Nội khu',
+        shortLabel: '🏘️ Khu dân cư',
+        appConversionMultiplier: 1.24,
+        weekendShift: 11,
+        holidayShift: 15,
+        rainDineInShift: -14,
+        rainAppShift: 26,
+        hotDineInShift: 9,
+        baselineCurveWeekday: [16, 42, 62, 56, 40, 36, 50, 46, 32, 32, 40, 50, 60, 70, 66, 46, 20],
+        baselineCurveWeekend: [22, 48, 72, 76, 62, 52, 48, 48, 48, 52, 62, 72, 76, 76, 70, 52, 25]
+      },
+      STREET_PASSBY: {
+        key: 'STREET_PASSBY',
+        label: 'Mặt tiền đường lớn / Vãng lai',
+        shortLabel: '🛣️ Mặt tiền',
+        appConversionMultiplier: 1.28,
+        weekendShift: 5,
+        holidayShift: 10,
+        rainDineInShift: -12,
+        rainAppShift: 24,
+        hotDineInShift: 11,
+        baselineCurveWeekday: [24, 54, 78, 68, 48, 42, 64, 58, 38, 36, 46, 56, 66, 78, 78, 56, 28],
+        baselineCurveWeekend: [26, 54, 80, 84, 70, 60, 56, 56, 56, 60, 70, 76, 82, 86, 82, 62, 32]
+      }
+    };
+
+    function classifyStoreCluster(store) {
+      const text = normalizeVietnamese(`${store.name || ''} ${store.storeType || ''} ${store.area || ''} ${store.address || ''}`);
+      if (/aeon|mall|trung tam thuong mai|plaza|vincom|gigamall|crescent|takashimaya|estella|lotte|emart|van hanh|parcel/.test(text)) {
+        return CROWD_CLUSTERS.MALL_RETAIL;
+      }
+      if (/van phong|office|toa nha|tower|etwon|etow|cong hoa|nguyen hue|le loi|dong khoi|ham nghi|ton duc thang|khu che xuat|khu cong nghiep|kcn/.test(text)) {
+        return CROWD_CLUSTERS.OFFICE_CORE;
+      }
+      if (/2 tang|3 tang|rong rai|san vuon|garden|flagship|signature|celadon/.test(text) || (store.sizeCategory === 'large' && store.socketLevel === 'high')) {
+        return CROWD_CLUSTERS.STUDY_WORK_HUB;
+      }
+      if (/khu dan cu|kdc|noi khu|duong so|chung cu|cu xa|ten lua|binh tri dong/.test(text) || store.sizeCategory === 'small') {
+        return CROWD_CLUSTERS.RESIDENTIAL_LOCAL;
+      }
+      return CROWD_CLUSTERS.STREET_PASSBY;
+    }
+
+    function parseCapacityNumber(store) {
+      const raw = String(store.capacityEstimate || '');
+      const nums = raw.match(/\d+/g);
+      if (nums && nums.length >= 2) {
+        return Math.round((Number(nums[0]) + Number(nums[1])) / 2);
+      }
+      if (nums && nums.length === 1) return Number(nums[0]);
+      if (store.sizeCategory === 'large') return 85;
+      if (store.sizeCategory === 'medium') return 52;
+      return 32;
+    }
+
+    function getPersonalCalibrationOffset(storeId, hourInt) {
+      const scoreMap = { 'Vắng khách': 26, 'Vừa phải': 56, 'Rất đông': 86 };
+      const allLogs = [
+        ...(Array.isArray(state.journal) ? state.journal : []),
+        ...(Array.isArray(state.archive30d) ? state.archive30d : [])
+      ];
+      if (!allLogs.length) return { offset: 0, sampleCount: 0 };
+
+      let weightedSum = 0;
+      let totalWeight = 0;
+      let sampleCount = 0;
+
+      for (const log of allLogs) {
+        if (!log || log.storeId !== storeId) continue;
+        const actual = scoreMap[log.crowdActual];
+        if (typeof actual !== 'number') continue;
+        const d = new Date(log.checkinAtMs || Date.now());
+        const diffH = Math.abs(d.getHours() - hourInt);
+        if (diffH <= 1) {
+          const w = diffH === 0 ? 1.0 : 0.45;
+          weightedSum += (actual - 55) * 0.38 * w;
+          totalWeight += w;
+          sampleCount += 1;
+        }
+      }
+      if (totalWeight === 0) return { offset: 0, sampleCount: 0 };
+      const offset = Math.max(-22, Math.min(22, Math.round(weightedSum / totalWeight)));
+      return { offset, sampleCount };
+    }
+
+    // Nội suy theo phút trong giờ + độ trễ pha App 15-30p + phân tách Tại quán vs Đơn App
+    function diagnoseCrowdAtHour(store, hourFloat, isWeekend, options = {}) {
+      if (hourFloat < store.openHour || hourFloat >= store.closeHour) {
+        return null;
+      }
+
+      const cluster = classifyStoreCluster(store);
       const hourlyArray = isWeekend ? store.crowdWeekend : store.crowdWeekday;
-      const idx = Math.max(0, Math.min(16, Math.floor(hourFloat) - 6));
-      return hourlyArray[idx] || 40;
+      const baseCurve = isWeekend ? cluster.baselineCurveWeekend : cluster.baselineCurveWeekday;
+
+      const currIdx = Math.max(0, Math.min(16, Math.floor(hourFloat) - 6));
+      const nextIdx = Math.min(16, currIdx + 1);
+      const currHourInt = currIdx + 6;
+      const frac = Math.max(0, Math.min(1, hourFloat - Math.floor(hourFloat)));
+
+      const baseCurr = hourlyArray[currIdx] ?? 40;
+      const baseNext = hourlyArray[nextIdx] ?? baseCurr;
+      // Đường cong tăng tốc đầu giờ khi đi vào cao điểm (ví dụ 7h vắng -> 7h30 đông)
+      const smoothFrac = baseNext >= baseCurr ? Math.pow(frac, 1.35) : frac;
+      let dineInPct = baseCurr + (baseNext - baseCurr) * smoothFrac;
+
+      // Đường cơ sở kỳ vọng của cụm μ(t)
+      const muCurr = baseCurve[currIdx] ?? baseCurr;
+      const muNext = baseCurve[nextIdx] ?? muCurr;
+      const expectedBaseline = Math.round(muCurr + (muNext - muCurr) * smoothFrac);
+
+      // 1.1 Độ trễ pha cao điểm App sớm hơn 15-30 phút (sáng 07:15-08:30, trưa 11:00-12:30, tối 18:15-20:00)
+      const leadHourFloat = Math.min(store.closeHour - 0.1, hourFloat + 0.38); // sớm ~23 phút
+      const leadIdx = Math.max(0, Math.min(16, Math.floor(leadHourFloat) - 6));
+      const leadNextIdx = Math.min(16, leadIdx + 1);
+      const leadFrac = Math.max(0, Math.min(1, leadHourFloat - Math.floor(leadHourFloat)));
+      const leadRaw = (hourlyArray[leadIdx] ?? baseCurr) + ((hourlyArray[leadNextIdx] ?? baseNext) - (hourlyArray[leadIdx] ?? baseCurr)) * leadFrac;
+
+      const isMorningAppWave = hourFloat >= 7.15 && hourFloat <= 8.6;
+      const isLunchAppWave = hourFloat >= 11.0 && hourFloat <= 12.6;
+      const isEveningAppWave = hourFloat >= 18.2 && hourFloat <= 20.1;
+      const appWaveBoost = isMorningAppWave ? 16 : (isLunchAppWave ? 22 : (isEveningAppWave ? 14 : 0));
+
+      let appLoadPct = (leadRaw * 0.78 + appWaveBoost) * cluster.appConversionMultiplier;
+
+      // 1.2 Nhịp quay vòng bàn theo khung giờ & Cuối tuần / Thời tiết / Mùa vụ
+      const weather = options.weather || state.crowdWeather || 'normal';
+      const flashSale = options.flashSale !== undefined ? options.flashSale : Boolean(state.crowdFlashSale);
+      const newTrend = options.newTrend !== undefined ? options.newTrend : Boolean(state.crowdNewTrend);
+
+      let dayPartLabel = 'Chiều tối (ngồi lâu)';
+      let turnoverRate = 0.65;
+      if (hourFloat < 10.5) {
+        dayPartLabel = 'Sáng sớm (mang đi / quay vòng nhanh)';
+        turnoverRate = 1.35;
+      } else if (hourFloat < 14.0) {
+        dayPartLabel = 'Giờ trưa (nghỉ trưa / ăn uống)';
+        turnoverRate = 1.05;
+      }
+
+      if (isWeekend) {
+        dineInPct += cluster.weekendShift * 0.25;
+      }
+      if (weather === 'rain') {
+        dineInPct += cluster.rainDineInShift;
+        appLoadPct += cluster.rainAppShift;
+      } else if (weather === 'hot') {
+        dineInPct += cluster.hotDineInShift;
+        appLoadPct += 8;
+      } else if (weather === 'holiday') {
+        dineInPct += cluster.holidayShift;
+        appLoadPct += 12;
+      }
+
+      // 1.4 Khuyến mãi, Flash Sale & Món mới / Seasonal
+      const isMajorChain = ['highlands', 'katinat', 'thecoffeehouse', 'phuclong', 'starbucks', 'cheesecoffee', 'congcaphe'].includes(store.brandKey);
+      if (flashSale) {
+        appLoadPct += isMajorChain ? 34 : 22;
+        dineInPct += 4;
+      }
+      if (newTrend) {
+        dineInPct += isMajorChain ? 14 : 8;
+        appLoadPct += isMajorChain ? 16 : 9;
+      }
+
+      // Tự hiệu chuẩn bằng lịch sử check-in thực tế
+      const calib = getPersonalCalibrationOffset(store.id, currHourInt);
+      dineInPct += calib.offset;
+
+      // 1.3 Đặc thù Mặt bằng & Trần vận hành (Operational Ceiling)
+      const capacitySeats = parseCapacityNumber(store);
+      const barThreshold = store.sizeCategory === 'large' ? 84 : (store.sizeCategory === 'medium' ? 76 : 68);
+      const ceilingTriggered = appLoadPct >= barThreshold;
+      if (ceilingTriggered) {
+        // Kẹt quầy pha chế làm khách ngồi đợi món lâu hơn -> ghế luân chuyển chậm (+6% chiếm chỗ)
+        dineInPct += 6;
+      }
+
+      dineInPct = Math.max(5, Math.min(100, Math.round(dineInPct)));
+      appLoadPct = Math.max(5, Math.min(100, Math.round(appLoadPct)));
+
+      // Điểm tải tổng hợp để hiển thị trạng thái tổng thể & xếp hạng
+      const combinedPercent = Math.max(5, Math.min(100, Math.round(dineInPct * 0.76 + appLoadPct * 0.24)));
+
+      // Độ tin cậy chẩn đoán (81% - 94%)
+      let confidencePct = 82;
+      if (calib.sampleCount > 0) confidencePct += Math.min(8, calib.sampleCount * 3);
+      if (isMajorChain) confidencePct += 2;
+      if (state.simulatedHour === null) confidencePct += 1;
+      confidencePct = Math.min(94, confidencePct);
+
+      return {
+        percent: combinedPercent,
+        dineInPct,
+        appLoadPct,
+        expectedBaseline,
+        cluster,
+        capacitySeats,
+        turnoverRate,
+        dayPartLabel,
+        ceilingTriggered,
+        calibSamples: calib.sampleCount,
+        confidencePct
+      };
+    }
+
+    function getCrowdAtHour(store, hourFloat, isWeekend) {
+      const diag = diagnoseCrowdAtHour(store, hourFloat, isWeekend);
+      return diag ? diag.percent : null;
     }
 
     function evaluateStoreCrowd(store) {
       const now = new Date();
       const isWeekend = (now.getDay() === 0 || now.getDay() === 6);
       const checkHourFloat = state.simulatedHour !== null ? state.simulatedHour : (now.getHours() + now.getMinutes() / 60);
+      const cluster = classifyStoreCluster(store);
+
       if (checkHourFloat < store.openHour || checkHourFloat >= store.closeHour) {
         return {
-          status: 'closed', label: 'Đã đóng cửa', percent: 0,
+          status: 'closed', label: 'Đã đóng cửa', percent: 0, dineInPct: 0, appLoadPct: 0,
+          expectedBaseline: 0, deltaFromBaseline: 0, hourlyVelocity: 0,
+          anomalyType: 'NONE', anomalyLabel: '', confidencePct: 88,
+          cluster, ceilingTriggered: false,
           next1h: null, next2h: null, avgNext2h: 100, seatScore: -999,
           forecastText: 'Quán đã đóng cửa', forecastTone: 'closed',
           badgeClass: 'bg-gray-200 text-gray-700', dotClass: 'bg-gray-500'
         };
       }
-      const percent = getCrowdAtHour(store, checkHourFloat, isWeekend) ?? 40;
-      const next1h = getCrowdAtHour(store, checkHourFloat + 1, isWeekend);
-      const next2h = getCrowdAtHour(store, checkHourFloat + 2, isWeekend);
+
+      const nowDiag = diagnoseCrowdAtHour(store, checkHourFloat, isWeekend);
+      const prevDiag = diagnoseCrowdAtHour(store, Math.max(store.openHour, checkHourFloat - 1), isWeekend);
+      const next1Diag = diagnoseCrowdAtHour(store, checkHourFloat + 1, isWeekend);
+      const next2Diag = diagnoseCrowdAtHour(store, checkHourFloat + 2, isWeekend);
+
+      const percent = nowDiag.percent;
+      const dineInPct = nowDiag.dineInPct;
+      const appLoadPct = nowDiag.appLoadPct;
+      const expectedBaseline = nowDiag.expectedBaseline;
+      const next1h = next1Diag ? next1Diag.percent : null;
+      const next2h = next2Diag ? next2Diag.percent : null;
+
+      // 2. Thuật toán Phát hiện Đột biến Kiểu Android (Z-Score / Spike & Drop Diagnosis)
+      const deltaFromBaseline = percent - expectedBaseline; // P(t) - μ(t)
+      const hourlyVelocity = prevDiag ? (percent - prevDiag.percent) : 0; // ΔP = P(t) - P(t-1)
+      let anomalyType = 'NONE'; // 'SURGE' | 'DROP' | 'NONE'
+      let anomalyLabel = '';
+
+      if (deltaFromBaseline >= 14 || hourlyVelocity >= 18) {
+        anomalyType = 'SURGE';
+        const diffShow = deltaFromBaseline >= 14 ? `+${deltaFromBaseline}%` : `+${hourlyVelocity}%/1h`;
+        let reason = 'Cao điểm khung giờ';
+        if (nowDiag.ceilingTriggered) reason = 'Đơn app dồn quầy pha chế';
+        else if (state.crowdFlashSale) reason = 'Bùng nổ đơn Flash Sale App';
+        else if (state.crowdNewTrend) reason = 'Hiệu ứng món mới / Hot Trend';
+        else if (state.crowdWeather === 'rain') reason = 'Mưa lớn dồn đơn giao hàng';
+        else if (state.crowdWeather === 'hot') reason = 'Nắng gắt khách tránh nóng';
+        else if (state.crowdWeather === 'holiday') reason = 'Cao điểm dịp Lễ / Tết';
+        anomalyLabel = `🔥 Đột biến ${diffShow} so với thường lệ • ${reason}`;
+      } else if (deltaFromBaseline <= -14 || hourlyVelocity <= -18) {
+        anomalyType = 'DROP';
+        const diffShow = deltaFromBaseline <= -14 ? `${deltaFromBaseline}%` : `${hourlyVelocity}%/1h`;
+        let reason = 'Dễ săn bàn & ổ cắm';
+        if (state.crowdWeather === 'rain') reason = 'Mưa lớn vãn khách ngồi tại bàn';
+        else if (cluster.key === 'OFFICE_CORE' && isWeekend) reason = 'Cuối tuần cụm văn phòng nghỉ';
+        anomalyLabel = `🍃 Vãn khách đột biến (${diffShow}) • ${reason}`;
+      }
 
       const validFuture = [next1h, next2h].filter(v => typeof v === 'number');
       const avgNext2h = validFuture.length ? Math.round(validFuture.reduce((a, b) => a + b, 0) / validFuture.length) : percent;
@@ -4351,17 +4662,17 @@ let state = {
 
       // Dự báo xu hướng 1-2h tới
       let forecastText = '';
-      let forecastTone = 'stable'; // 'good' | 'warn_busy' | 'good_clearing' | 'closing' | 'stable'
+      let forecastTone = 'stable';
       if (next1h === null) {
         forecastText = `Sắp đóng cửa (${store.hoursText.split('-')[1]?.trim() || '22h'})`;
         forecastTone = 'closing';
-      } else if (percent <= 45 && peakNext2h > 65) {
+      } else if (dineInPct <= 48 && peakNext2h > 65) {
         forecastText = `⚠️ Sắp đông: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
         forecastTone = 'warn_busy';
-      } else if (percent > 55 && avgNext2h <= 48) {
+      } else if (dineInPct > 55 && avgNext2h <= 48) {
         forecastText = `📉 Đang vãn khách: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
         forecastTone = 'good_clearing';
-      } else if (avgNext2h <= 45) {
+      } else if (avgNext2h <= 46) {
         forecastText = `✅ Vắng ổn định 2h tới: +1h (${next1h}%)${next2h !== null ? ` • +2h (${next2h}%)` : ''}`;
         forecastTone = 'good';
       } else if (peakNext2h > 70) {
@@ -4372,39 +4683,87 @@ let state = {
         forecastTone = 'stable';
       }
 
-      // Tính Điểm Săn Chỗ Ngồi (Seat Score) trong 1-2h tới: ưu tiên Vắng + Highlands + Nhiều ổ cắm + Quy mô lớn
+      // Tính Điểm Săn Chỗ Ngồi (Seat Score) ưu tiên tỷ lệ ghế ngồi trống (100 - dineInPct)
       const isHighlands = store.brandKey === 'highlands' || normalizeVietnamese(store.name).includes('highlands');
-      const quietBonus = Math.max(0, 100 - avgNext2h); // 0..100
-      const nowQuietBonus = Math.max(0, 100 - percent) * 0.35;
+      const quietBonus = Math.max(0, 100 - avgNext2h);
+      const seatAvailBonus = Math.max(0, 100 - dineInPct) * 0.4;
       const brandBonus = isHighlands ? 22 : 0;
       const socketBonus = store.socketLevel === 'high' ? 14 : (store.socketLevel === 'medium' ? 6 : -8);
       const sizeBonus = store.sizeCategory === 'large' ? 10 : (store.sizeCategory === 'medium' ? 4 : -4);
+      const ceilingPenalty = nowDiag.ceilingTriggered ? -10 : 0;
       const closingPenalty = next1h === null ? -35 : (next2h === null ? -12 : 0);
       const distPenalty = (typeof store.distanceKm === 'number' && isFinite(store.distanceKm)) ? Math.min(18, store.distanceKm * 2.2) : 0;
-      const seatScore = Math.round(quietBonus + nowQuietBonus + brandBonus + socketBonus + sizeBonus + closingPenalty - distPenalty);
+      const seatScore = Math.round(quietBonus + seatAvailBonus + brandBonus + socketBonus + sizeBonus + ceilingPenalty + closingPenalty - distPenalty);
 
-      if (percent <= 45) {
+      const commonFields = {
+        percent, dineInPct, appLoadPct, expectedBaseline, deltaFromBaseline, hourlyVelocity,
+        anomalyType, anomalyLabel, confidencePct: nowDiag.confidencePct,
+        cluster: nowDiag.cluster, capacitySeats: nowDiag.capacitySeats,
+        dayPartLabel: nowDiag.dayPartLabel, ceilingTriggered: nowDiag.ceilingTriggered,
+        calibSamples: nowDiag.calibSamples,
+        next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
+        forecastText, forecastTone
+      };
+
+      // Phân loại trạng thái dựa chủ yếu vào khách ngồi tại bàn (dineInPct) + tải tổng hợp
+      const effectiveSeatLoad = Math.round(dineInPct * 0.8 + percent * 0.2);
+      if (effectiveSeatLoad <= 45) {
         return {
-          status: 'quiet', label: `Đang vắng (${percent}%)`, percent,
-          next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
-          forecastText, forecastTone,
-          badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200', dotClass: 'bg-emerald-500'
+          ...commonFields,
+          status: 'quiet',
+          label: `Đang vắng (${dineInPct}% bàn)`,
+          badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+          dotClass: 'bg-emerald-500'
         };
       }
-      if (percent <= 70) {
+      if (effectiveSeatLoad <= 70) {
         return {
-          status: 'moderate', label: `Khách vừa (${percent}%)`, percent,
-          next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
-          forecastText, forecastTone,
-          badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200', dotClass: 'bg-amber-500'
+          ...commonFields,
+          status: 'moderate',
+          label: `Khách vừa (${dineInPct}% bàn)`,
+          badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200',
+          dotClass: 'bg-amber-500'
         };
       }
       return {
-        status: 'busy', label: `Đông khách (${percent}%)`, percent,
-        next1h, next2h, avgNext2h, peakNext2h, seatScore, isHighlands,
-        forecastText, forecastTone,
-        badgeClass: 'bg-red-100 text-hl-red border border-red-200', dotClass: 'bg-hl-red'
+        ...commonFields,
+        status: 'busy',
+        label: `Đông khách (${dineInPct}% bàn)`,
+        badgeClass: 'bg-red-100 text-hl-red border border-red-200',
+        dotClass: 'bg-hl-red'
       };
+    }
+
+    function setCrowdWeatherContext(weatherKey) {
+      state.crowdWeather = weatherKey || 'normal';
+      document.querySelectorAll('.weather-chip').forEach(btn => {
+        const active = btn.getAttribute('data-weather') === state.crowdWeather;
+        btn.className = `weather-chip px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${active ? 'bg-hl-brown text-white' : 'bg-hl-sand text-hl-brown hover:bg-hl-brown/15'}`;
+      });
+      renderStoreList();
+      if (state.activeModalStoreId && !document.getElementById('detailModal').classList.contains('hidden')) {
+        renderModalCrowdChart();
+      }
+    }
+
+    function toggleCrowdPromoFlag(flagKey) {
+      if (flagKey === 'flashSale') {
+        state.crowdFlashSale = !state.crowdFlashSale;
+        const btn = document.getElementById('btnToggleFlashSale');
+        if (btn) {
+          btn.className = `px-2 py-0.5 rounded-md text-[10px] font-bold border ${state.crowdFlashSale ? 'bg-sky-600 text-white border-sky-700' : 'bg-hl-sand text-hl-brown border-hl-brown/15 hover:bg-hl-brown/15'}`;
+        }
+      } else if (flagKey === 'newTrend') {
+        state.crowdNewTrend = !state.crowdNewTrend;
+        const btn = document.getElementById('btnToggleNewTrend');
+        if (btn) {
+          btn.className = `px-2 py-0.5 rounded-md text-[10px] font-bold border ${state.crowdNewTrend ? 'bg-purple-600 text-white border-purple-700' : 'bg-hl-sand text-hl-brown border-hl-brown/15 hover:bg-hl-brown/15'}`;
+        }
+      }
+      renderStoreList();
+      if (state.activeModalStoreId && !document.getElementById('detailModal').classList.contains('hidden')) {
+        renderModalCrowdChart();
+      }
     }
 
     function getSocketBadgeInfo(level) {
@@ -4480,16 +4839,22 @@ let state = {
         toleranceKm: allow3KmTolerance ? 3 : 0,
         updatedAtMs: Date.now()
       };
-      const moved = !state.userLocation || calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, next.lat, next.lng) > 0.08;
+      // [SỬA LỖI ANDROID] Luôn làm mới bộ nhớ đệm quãng đường OSRM mỗi khi bấm "Tìm"
+      // Tránh việc Android dùng lại khoảng cách cũ hoặc chưa kịp cập nhật tọa độ mới
       state.userLocation = next;
-      state.sortByDistance = true;
-      state.mixMode = false;
-      state.mixedOrderMap = {};
-      updateMixButtonUi();
-      updateHeaderGpsBadge();
-      if (moved) resetRoadCache(); else roadCache.tried = new Set();
-      resetStorePage();
-      renderStoreList();
+      state.sortByDistance = true; // Bật chế độ sắp xếp theo khoảng cách gần nhất
+      state.mixMode = false;       // Tắt chế độ xáo trộn ngẫu nhiên (Mix)
+      state.mixedOrderMap = {};    // Xóa bản đồ thứ tự ngẫu nhiên cũ
+      
+      updateMixButtonUi();         // Cập nhật giao diện nút Mix về trạng thái tắt
+      updateHeaderGpsBadge();      // Hiển thị tọa độ GPS mới lên thanh tiêu đề
+      
+      // Luôn gọi resetRoadCache() bất kể bạn đứng yên hay di chuyển
+      // Để ép hệ thống gọi lại OSRM đo đường đi thực tế chính xác nhất
+      resetRoadCache();            
+      
+      resetStorePage();            // Đưa danh sách về trang 1 để thấy quán gần nhất ngay lập tức
+      renderStoreList();           // Vẽ lại danh sách quán trên màn hình
       saveSessionSnapshot();
       const scopeLabel = state.selectedGroupId
         ? `nhóm "${(getGroupById(state.selectedGroupId) || {}).name || 'tự tạo'}"`
@@ -4872,6 +5237,7 @@ let state = {
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.crowdInfo.isHighlands ? 'bg-hl-red text-white' : 'bg-hl-brown/10 text-hl-brown'}">${escapeHTML(store.brand)}</span>
                 <button type="button" onclick="openEditStoreAreaModal(event, '${store.id}')" title="Bấm để sửa khu vực hiển thị" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown hover:bg-hl-brown/15 border border-dashed border-hl-brown/25">${escapeHTML(store.area)} ✏️</button>${renderStoreGroupChips(store.brandKey)}
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.sizeBadgeClass}">${store.sizeLabel}</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200">${store.crowdInfo.cluster.shortLabel}</span>
                 ${visitCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">✓ Đã đi ${visitCount}x</span>` : ''}
               </div>
               <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1.5 ${store.crowdInfo.badgeClass}">
@@ -4879,8 +5245,16 @@ let state = {
                 ${store.crowdInfo.label}
               </span>
             </div>
-            ${store.crowdInfo.status !== 'closed' ? `<div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
-              <span class="min-w-0 break-words">${escapeHTML(store.crowdInfo.forecastText)}</span>
+            ${store.crowdInfo.status !== 'closed' ? `<div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5 flex-wrap text-[10px] font-bold bg-hl-cream/90 px-2.5 py-1.5 rounded-lg border border-hl-brown/10">
+                <span class="text-hl-brown">🪑 Tại bàn: <b class="text-hl-brown">${store.crowdInfo.dineInPct}%</b></span>
+                <span class="text-sky-800">🛵 Đơn App: <b>${store.crowdInfo.appLoadPct}%</b>${store.crowdInfo.ceilingTriggered ? ' <span class="text-red-600">(⚠️ Kẹt quầy)</span>' : ''}</span>
+                <span class="text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">🎯 Tin cậy ${store.crowdInfo.confidencePct}%</span>
+              </div>
+              ${store.crowdInfo.anomalyType !== 'NONE' ? `<div class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${store.crowdInfo.anomalyType === 'SURGE' ? 'bg-orange-50 text-orange-900 border-orange-300' : 'bg-teal-50 text-teal-900 border-teal-300'}">${escapeHTML(store.crowdInfo.anomalyLabel)}</div>` : ''}
+              <div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
+                <span class="min-w-0 break-words">${escapeHTML(store.crowdInfo.forecastText)}</span>
+              </div>
             </div>` : ''}
 
             <div class="space-y-1.5 min-w-0">
@@ -4944,11 +5318,18 @@ let state = {
       document.getElementById('btnEditSizeModal').onclick = (e) => openEditStoreSizeModal(e, store.id);
 
       // Nút Google Maps nhảy thẳng sang Google Maps App với địa chỉ quán để bấm Chỉ đường ngay
-      const placeQuery = `${store.name}, ${store.address}`.trim();
-      const gmapsLinkEl = document.getElementById('modalGmapsLink');
-      if (gmapsLinkEl) {
-        gmapsLinkEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQuery)}`;
-      }
+     const placeQuery = `${store.name}, ${store.address}`.trim();
+    const gmapsLinkEl = document.getElementById('modalGmapsLink');
+    if (gmapsLinkEl) {
+      gmapsLinkEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQuery)}`;
+    }
+
+    // Tạo từ khóa theo tên quán (ví dụ "Highlands Coffee Nguyễn Thị Tú") và gắn vào nút ShopeeFood
+    const shopeeLinkEl = document.getElementById('modalShopeeLink');
+    if (shopeeLinkEl) {
+      const shopeeKeyword = (store.name || '').trim() || 'Highlands Coffee';
+      shopeeLinkEl.href = `https://shopeefood.vn/ho-chi-minh/danh-sach-dia-diem-giao-tan-noi?q=${encodeURIComponent(shopeeKeyword)}`;
+    }
 
       document.getElementById('modalBtnCheckin').onclick = () => { closeModal('detailModal'); openCheckinForStore(store.id); };
       document.getElementById('btnEditSocketModal').onclick = () => { closeModal('detailModal'); openSocketEditModal(store.id); };
@@ -5058,16 +5439,64 @@ let state = {
       const store = getEnrichedStores().find(s => s.id === state.activeModalStoreId);
       if (!store) return;
       const isWeekend = state.modalChartDayType === 'weekend';
-      const data = isWeekend ? store.crowdWeekend : store.crowdWeekday;
       const currentHour = state.simulatedHour !== null ? Math.floor(state.simulatedHour) : new Date().getHours();
-      document.getElementById('modalChartDayType').textContent = isWeekend ? 'Dự báo lưu lượng Cuối tuần (T7 - CN)' : 'Dự báo lưu lượng Ngày thường (T2 - T6)';
+      const checkHourFloat = state.simulatedHour !== null ? state.simulatedHour : (new Date().getHours() + new Date().getMinutes() / 60);
+      const liveEval = evaluateStoreCrowd(store);
+
+      const clusterBadgeEl = document.getElementById('modalCrowdClusterBadge');
+      if (clusterBadgeEl) clusterBadgeEl.textContent = liveEval.cluster.label;
+
+      document.getElementById('modalChartDayType').textContent = isWeekend
+        ? `Chẩn đoán Cuối tuần (T7 - CN) • Sức chứa ~${liveEval.capacitySeats || parseCapacityNumber(store)} ghế`
+        : `Chẩn đoán Ngày thường (T2 - T6) • Sức chứa ~${liveEval.capacitySeats || parseCapacityNumber(store)} ghế`;
       document.getElementById('btnChartWeekday').className = `px-2 py-1 rounded text-[11px] font-bold ${!isWeekend ? 'bg-hl-brown text-white' : 'text-hl-brown'}`;
       document.getElementById('btnChartWeekend').className = `px-2 py-1 rounded text-[11px] font-bold ${isWeekend ? 'bg-hl-brown text-white' : 'text-hl-brown'}`;
-      document.getElementById('crowdChartBars').innerHTML = data.map((val, idx) => {
-        const hour = idx + 6;
+
+      const diagBoxEl = document.getElementById('modalCrowdDiagnosticBox');
+      if (diagBoxEl) {
+        if (liveEval.status === 'closed') {
+          diagBoxEl.innerHTML = `<div class="font-bold text-gray-600">Quán hiện đang đóng cửa (${escapeHTML(store.hoursText)}).</div>`;
+        } else {
+          const deltaSign = liveEval.deltaFromBaseline >= 0 ? `+${liveEval.deltaFromBaseline}%` : `${liveEval.deltaFromBaseline}%`;
+          diagBoxEl.innerHTML = `
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="font-extrabold text-hl-brown">🪑 Tại bàn: <b class="text-hl-red">${liveEval.dineInPct}%</b> • 🛵 Đơn App: <b class="text-sky-700">${liveEval.appLoadPct}%</b></span>
+              <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900">Độ tin cậy: ${liveEval.confidencePct}%</span>
+            </div>
+            <div class="text-hl-brown/80 flex items-center justify-between gap-2 flex-wrap">
+              <span>So với TB cụm (${liveEval.expectedBaseline}%): <b>${deltaSign}</b> • Nhịp: <b>${liveEval.dayPartLabel}</b></span>
+              ${liveEval.calibSamples > 0 ? `<span class="text-purple-700 font-bold">✓ Đã học ${liveEval.calibSamples} check-in</span>` : ''}
+            </div>
+            ${liveEval.ceilingTriggered ? `<div class="text-red-700 font-bold">⚠️ Trần vận hành quầy pha chế: Đơn App cao làm tốc độ ra món chậm, ghế luân chuyển lâu hơn.</div>` : ''}
+            ${liveEval.anomalyType !== 'NONE' ? `<div class="font-extrabold ${liveEval.anomalyType === 'SURGE' ? 'text-orange-700' : 'text-teal-700'}">${escapeHTML(liveEval.anomalyLabel)}</div>` : ''}
+          `;
+        }
+      }
+
+      const hoursArr = Array.from({ length: 17 }, (_, idx) => idx + 6);
+      document.getElementById('crowdChartBars').innerHTML = hoursArr.map((hour) => {
         const isCurrent = hour === currentHour;
-        let barColor = val === 0 ? 'bg-gray-200' : (val > 70 ? 'bg-hl-red' : (val > 45 ? 'bg-amber-500' : 'bg-emerald-500'));
-        return `<div class="flex-1 flex flex-col items-center justify-end h-full group relative">${isCurrent ? `<span class="absolute -top-4 text-[9px] font-extrabold text-hl-red">${hour}h</span>` : ''}<div style="height: ${val === 0 ? 6 : Math.max(12, val)}%" class="w-full rounded-t-sm ${barColor} ${isCurrent ? 'ring-2 ring-hl-brown ring-offset-1' : 'opacity-85'}"></div></div>`;
+        const evalH = (isCurrent && checkHourFloat >= store.openHour && checkHourFloat < store.closeHour)
+          ? checkHourFloat
+          : (hour + 0.35);
+        const hDiag = diagnoseCrowdAtHour(store, evalH, isWeekend);
+        if (!hDiag) {
+          return `<div class="flex-1 flex flex-col items-center justify-end h-full group relative"><div style="height: 6%" class="w-full rounded-t-sm bg-gray-200"></div></div>`;
+        }
+        const dineVal = hDiag.dineInPct;
+        const appVal = hDiag.appLoadPct;
+        const baseVal = hDiag.expectedBaseline;
+        const barColor = dineVal > 70 ? 'bg-hl-red' : (dineVal > 45 ? 'bg-amber-500' : 'bg-emerald-500');
+        return `
+          <div title="${hour}h: Tại bàn ${dineVal}% | Đơn App ${appVal}% | TB cụm ${baseVal}%" class="flex-1 flex flex-col items-center justify-end h-full group relative">
+            ${isCurrent ? `<span class="absolute -top-4 text-[9px] font-extrabold text-hl-red">${hour}h</span>` : ''}
+            <div style="bottom: ${Math.max(8, Math.min(98, baseVal))}%" class="absolute left-0 right-0 border-t-2 border-dashed border-hl-brown/65 pointer-events-none z-10"></div>
+            <div class="w-full h-full flex items-end gap-[1px] ${isCurrent ? 'ring-2 ring-hl-brown ring-offset-1 rounded-t-sm' : ''}">
+              <div style="height: ${Math.max(10, dineVal)}%" class="flex-1 rounded-t-xs ${barColor} transition-all"></div>
+              <div style="height: ${Math.max(10, appVal)}%" class="w-[38%] rounded-t-xs bg-sky-500/80 transition-all"></div>
+            </div>
+          </div>
+        `;
       }).join('');
     }
 
@@ -5681,7 +6110,7 @@ let state = {
     function setSimulatedHour(hourVal) { resetStorePage(); state.simulatedHour = hourVal; renderTimeSimulatorChips(); renderStoreList(); }
     function handleSearchInput(val) { resetStorePage(); state.searchQuery = val; document.getElementById('btnClearSearch').classList.toggle('hidden', !val); renderStoreList(); }
     function clearSearch() { resetStorePage(); state.searchQuery = ''; document.getElementById('searchInput').value = ''; document.getElementById('btnClearSearch').classList.add('hidden'); renderStoreList(); }
-    function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.simulatedHour = null; state.mixMode = false; state.mixedOrderMap = {}; updateMixButtonUi(); clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
+    function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.simulatedHour = null; state.crowdWeather = 'normal'; state.crowdFlashSale = false; state.crowdNewTrend = false; state.mixMode = false; state.mixedOrderMap = {}; updateMixButtonUi(); clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
     function closeModal(modalId) { document.getElementById(modalId).classList.add('hidden'); if (modalId === 'overwriteCoordsModal') { try { owAwaitingMapsStoreId = null; } catch (e) {} } }
     function updateJournalBadge() { const badge = document.getElementById('journalBadge'); badge.textContent = state.journal.length; badge.classList.toggle('hidden', state.journal.length === 0); }
     function escapeHTML(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
