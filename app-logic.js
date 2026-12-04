@@ -5371,12 +5371,53 @@ function buildShopeeFoodUrl(store) {
       gmapsLinkEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeQuery)}`;
     }
 
-    // Tạo từ khóa theo tên quán (ví dụ "Highlands Coffee Nguyễn Thị Tú") và gắn vào nút ShopeeFood
-    // Gắn đường dẫn ShopeeFood cho nút #modalShopeeLink dựa theo thông tin quán hiện tại
+    // Gắn đường dẫn ShopeeFood cho nút #modalShopeeLink và tự copy tên quán để paste nhanh trên Android
     const shopeeLinkEl = document.getElementById('modalShopeeLink');
     if (shopeeLinkEl) {
-      // Gọi hàm buildShopeeFoodUrl(store) để lấy link riêng (nếu có) hoặc link tìm kiếm theo tên + địa chỉ
+      // 1. Gán đường dẫn ShopeeFood (link riêng nếu có, hoặc link tìm kiếm theo tên quán)
       shopeeLinkEl.href = buildShopeeFoodUrl(store);
+
+      // 2. Lấy tên quán chuẩn (ưu tiên tên đã sửa nếu có, gộp nhiều dấu cách thành 1 dấu cách)
+      const customStoreName = (typeof state !== 'undefined' && state.nameOverrides && store.id)
+        ? state.nameOverrides[store.id]
+        : '';
+      const storeNameToCopy = String(customStoreName || store.name || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // 3. Khi người dùng nhấn vào nút ShopeeFood
+      shopeeLinkEl.onclick = function () {
+        // Nếu không có tên quán thì không cần copy, cứ mở link bình thường
+        if (!storeNameToCopy) return true;
+
+        // Hàm phụ sao chép văn bản tương thích cả trình duyệt mới lẫn cũ (fallbackCopyText đã có sẵn trong file)
+        const copyTextSafely = async (text) => {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+              return true;
+            }
+          } catch (err) {
+            // Nếu clipboard hiện đại bị chặn (ví dụ mở file hoặc quyền hạn chế), chuyển sang cách dự phòng
+          }
+          if (typeof fallbackCopyText === 'function') {
+            return fallbackCopyText(text);
+          }
+          return false;
+        };
+
+        // Gọi copy bất đồng bộ (không chặn việc mở link ShopeeFood)
+        copyTextSafely(storeNameToCopy).then((copied) => {
+          if (copied && typeof showToast === 'function') {
+            showToast(`📋 Đã copy "${storeNameToCopy}" — sang ShopeeFood chỉ cần Dán!`);
+          } else if (typeof showToast === 'function') {
+            showToast(`Tên quán: "${storeNameToCopy}" — hãy nhấn giữ ô tìm kiếm để dán.`);
+          }
+        });
+
+        // Trả về true để trình duyệt/Android vẫn thực hiện mở href của thẻ <a> như bình thường
+        return true;
+      };
     }
 
       document.getElementById('modalBtnCheckin').onclick = () => { closeModal('detailModal'); openCheckinForStore(store.id); };
