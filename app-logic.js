@@ -5290,6 +5290,53 @@ let state = {
     }
 
     function openStoreDetailModal(storeId) {
+      // ============================================================
+// HỖ TRỢ TẠO LINK SHOPEEFOOD CHO TỪNG QUÁN (CÓ LINK RIÊNG + TÌM KIẾM KÈM ĐỊA CHỈ)
+// ============================================================
+
+// 1. Bảng lưu link ShopeeFood riêng theo từng mã quán (store.id) nếu bạn muốn mở thẳng trang quán.
+//    Ví dụ:
+//    'hl-huonglo3-457': 'https://shopeefood.vn/ho-chi-minh/highlands-coffee-...',
+//    Nếu để trống {} thì app sẽ tự tạo link tìm kiếm theo Tên quán + Địa chỉ/Khu vực.
+const CUSTOM_SHOPEEFOOD_URLS = {
+  // 'hl-huonglo3-457': 'https://shopeefood.vn/...'
+};
+
+// 2. Hàm tạo đường dẫn ShopeeFood chuẩn cho một quán cụ thể
+function buildShopeeFoodUrl(store) {
+  // Nếu không có dữ liệu quán thì trả về trang chủ ShopeeFood
+  if (!store) {
+    return 'https://shopeefood.vn/';
+  }
+
+  // Nếu quán này đã được khai báo link ShopeeFood riêng ở CUSTOM_SHOPEEFOOD_URLS
+  // và link bắt đầu bằng http:// hoặc https:// thì ưu tiên dùng link riêng đó
+  const customUrl = store.id ? CUSTOM_SHOPEEFOOD_URLS[store.id] : '';
+  if (typeof customUrl === 'string' && /^https?:\/\//i.test(customUrl.trim())) {
+    return customUrl.trim();
+  }
+
+  // LẤY TÊN QUÁN ĐỂ TÌM TRÊN SHOPEEFOOD (không lấy địa chỉ quán nữa)
+  // 1. Ưu tiên tên quán đã được người dùng đổi tên (nếu có trong state.nameOverrides)
+  // 2. Nếu không có tên đổi riêng thì lấy tên gốc store.name
+  // 3. String(... || ''): đảm bảo luôn là chuỗi chữ, nếu thiếu/rỗng thì thành ''
+  // 4. .replace(/\s+/g, ' '): gộp nhiều dấu cách liên tiếp thành 1 dấu cách cho gọn
+  // 5. .trim(): cắt bỏ khoảng trắng thừa ở đầu và cuối tên quán
+  const customStoreName = (typeof state !== 'undefined' && state.nameOverrides && store.id)
+    ? state.nameOverrides[store.id]
+    : '';
+  const storeNameOnly = String(customStoreName || store.name || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Nếu quán có tên thì dùng đúng tên quán;
+  // nếu lỡ thiếu cả tên quán thì mới dự phòng sang khu vực (store.area), cuối cùng là 'Coffee'
+  const finalKeyword = storeNameOnly || String(store.area || '').trim() || 'Coffee';
+
+  // encodeURIComponent chuyển tên quán (có dấu tiếng Việt, dấu cách) sang dạng an toàn trên URL
+  // rồi truyền vào tham số ?q= của trang tìm kiếm ShopeeFood
+  return `https://shopeefood.vn/ho-chi-minh/danh-sach-dia-diem-giao-tan-noi?q=${encodeURIComponent(finalKeyword)}`;
+}
       const store = getEnrichedStores().find(s => s.id === storeId);
       if (!store) return;
       state.activeModalStoreId = storeId;
@@ -5325,10 +5372,11 @@ let state = {
     }
 
     // Tạo từ khóa theo tên quán (ví dụ "Highlands Coffee Nguyễn Thị Tú") và gắn vào nút ShopeeFood
+    // Gắn đường dẫn ShopeeFood cho nút #modalShopeeLink dựa theo thông tin quán hiện tại
     const shopeeLinkEl = document.getElementById('modalShopeeLink');
     if (shopeeLinkEl) {
-      const shopeeKeyword = (store.name || '').trim() || 'Highlands Coffee';
-      shopeeLinkEl.href = `https://shopeefood.vn/ho-chi-minh/danh-sach-dia-diem-giao-tan-noi?q=${encodeURIComponent(shopeeKeyword)}`;
+      // Gọi hàm buildShopeeFoodUrl(store) để lấy link riêng (nếu có) hoặc link tìm kiếm theo tên + địa chỉ
+      shopeeLinkEl.href = buildShopeeFoodUrl(store);
     }
 
       document.getElementById('modalBtnCheckin').onclick = () => { closeModal('detailModal'); openCheckinForStore(store.id); };
