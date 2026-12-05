@@ -414,6 +414,9 @@ let state = {
       crowdFilter: 'all',
       currentStorePage: 1,
       pinnedStoreIds: [],
+      // [MỚI] Lưu danh sách tên thương hiệu đã ghim & từ khóa đang gõ ở ô search thương hiệu
+      pinnedBrands: [],
+      brandSearchQuery: '',
       areaOverrides: {},
       customGroups: [],
       selectedGroupId: null,
@@ -3761,7 +3764,271 @@ let state = {
       });
       container.innerHTML = parts.join('');
       renderClipboardBar();
+      // [MỚI] Cập nhật lại thanh hiển thị các thương hiệu đã ghim mỗi khi vẽ lại danh sách
+      renderPinnedBrandsBar();
     }
+
+    // =========================================================================
+    // [MỚI] TÍNH NĂNG SEARCH THƯƠNG HIỆU (GỢI Ý TỪ DATA.JS) & GHIM THƯƠNG HIỆU
+    // =========================================================================
+
+    // 1. Hàm lấy danh sách tất cả thương hiệu hiện có trong data.js (và quán tự thêm)
+    function getAvailableBrandSuggestions() {
+      const allStores = getEnrichedStores();
+      const brandMap = new Map();
+
+      allStores.forEach(store => {
+        if (!store.brand) return;
+        const key = store.brandKey;
+        if (!brandMap.has(key)) {
+          // Lấy tên hiển thị đầy đủ (ví dụ: nếu là Highlands thì gợi ý rõ "Highlands Coffee")
+          const fullSampleName = (store.brand === 'Highlands') ? 'Highlands Coffee' : store.brand;
+          brandMap.set(key, {
+            brandKey: key,
+            brandLabel: store.brand,       // Tên nhóm chuẩn trong app (vd: "Highlands")
+            displayTitle: fullSampleName,  // Tên gợi ý dễ hiểu (vd: "Highlands Coffee")
+            count: 0,
+            sampleStoreNames: []
+          });
+        }
+        const entry = brandMap.get(key);
+        entry.count += 1;
+        if (entry.sampleStoreNames.length < 2) {
+          entry.sampleStoreNames.push(store.name);
+        }
+      });
+
+      return Array.from(brandMap.values());
+    }
+
+    // 2. Hàm chạy mỗi khi bạn gõ chữ vào ô "Tìm nhanh thương hiệu"
+    function handleBrandSearchInput(rawVal) {
+      state.brandSearchQuery = rawVal;
+      const clearBtn = document.getElementById('btnClearBrandSearch');
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (!dropdown) return;
+
+      const trimmed = String(rawVal || '').trim();
+      if (clearBtn) clearBtn.classList.toggle('hidden', !trimmed);
+
+      // Nếu ô trống thì ẩn hộp gợi ý
+      if (!trimmed) {
+        dropdown.classList.add('hidden');
+        dropdown.innerHTML = '';
+        return;
+      }
+
+      const normQuery = normalizeVietnamese(trimmed);
+      const allBrands = getAvailableBrandSuggestions();
+
+      // Lọc các thương hiệu khớp với từ khóa (vd: "high" -> khớp "Highlands Coffee")
+      const matches = allBrands.filter(b => {
+        const hay = normalizeVietnamese(`${b.brandLabel} ${b.displayTitle} ${b.sampleStoreNames.join(' ')}`);
+        return hay.includes(normQuery);
+      });
+
+      if (matches.length === 0) {
+        dropdown.innerHTML = `<div class="px-3 py-2 text-xs text-hl-brown/65">Không thấy thương hiệu "${escapeHTML(trimmed)}" trong data.js</div>`;
+        dropdown.classList.remove('hidden');
+        return;
+      }
+
+      // Vẽ danh sách gợi ý xổ xuống
+      dropdown.innerHTML = matches.map(m => {
+        const isAlreadyPinned = (state.pinnedBrands || []).some(p => getBrandCanonicalKey(p) === m.brandKey);
+        return `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 hover:bg-hl-cream cursor-pointer transition-colors">
+            <div onclick="chooseSuggestedBrand('${encodeURIComponent(m.brandLabel)}', '${encodeURIComponent(m.displayTitle)}')" class="flex-1 min-w-0">
+              <p class="text-xs font-extrabold text-hl-brown truncate">☕ ${escapeHTML(m.displayTitle)}</p>
+              <p class="text-[10px] text-hl-brown/65 truncate">Có ${m.count} quán • Vd: ${escapeHTML(m.sampleStoreNames[0] || '')}</p>
+            </div>
+            <button
+              type="button"
+              onclick="togglePinBrandDirect(event, '${encodeURIComponent(m.brandLabel)}', '${encodeURIComponent(m.displayTitle)}')"
+              class="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border ${isAlreadyPinned ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15 hover:bg-yellow-100'}"
+            >
+              ${isAlreadyPinned ? '📌 Đã ghim' : '📌 Ghim'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      dropdown.classList.remove('hidden');
+    }
+
+    // 3. Khi bấm chọn 1 dòng gợi ý trong danh sách xổ xuống
+    function chooseSuggestedBrand(encodedBrandLabel, encodedDisplayTitle) {
+      const brandLabel = decodeURIComponent(encodedBrandLabel);
+      const displayTitle = decodeURIComponent(encodedDisplayTitle);
+
+      // Điền tên đầy đủ vào ô search để bạn thấy rõ quán đã chọn
+      const inputEl = document.getElementById('brandSearchInput');
+      if (inputEl) inputEl.value = displayTitle;
+      state.brandSearchQuery = displayTitle;
+
+      const clearBtn = document.getElementById('btnClearBrandSearch');
+      if (clearBtn) clearBtn.classList.remove('hidden');
+
+      // Ẩn hộp gợi ý và lọc danh sách quán theo thương hiệu đó ngay lập tức
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+
+      selectBrand(brandLabel);
+    }
+
+    // 4. Nút xóa nhanh nội dung ô search thương hiệu
+    function clearBrandSearchInput() {
+      const inputEl = document.getElementById('brandSearchInput');
+      if (inputEl) inputEl.value = '';
+      state.brandSearchQuery = '';
+      const clearBtn = document.getElementById('btnClearBrandSearch');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+    }
+
+    // 5. Khi bấm nút "📌 Ghim" bên cạnh ô search thương hiệu
+    function pinCurrentSearchedBrand() {
+      const inputEl = document.getElementById('brandSearchInput');
+      const rawText = (inputEl ? inputEl.value : state.brandSearchQuery || '').trim();
+      const allBrands = getAvailableBrandSuggestions();
+
+      let targetBrand = null;
+
+      // Trường hợp A: Bạn đang gõ chữ trong ô search (vd: "high" hoặc "Highlands Coffee")
+      if (rawText) {
+        const norm = normalizeVietnamese(rawText);
+        targetBrand = allBrands.find(b =>
+          normalizeVietnamese(b.displayTitle) === norm ||
+          normalizeVietnamese(b.brandLabel) === norm ||
+          normalizeVietnamese(b.displayTitle).includes(norm)
+        );
+      }
+
+      // Trường hợp B: Ô search đang trống nhưng bạn đang bấm chọn 1 chip thương hiệu bên dưới
+      if (!targetBrand && state.selectedBrand && state.selectedBrand !== 'all') {
+        const selKey = getBrandCanonicalKey(state.selectedBrand);
+        targetBrand = allBrands.find(b => b.brandKey === selKey);
+      }
+
+      if (!targetBrand) {
+        showToast('⚠️ Hãy gõ hoặc chọn một thương hiệu (vd: Highlands) trước khi bấm Ghim!');
+        if (inputEl) inputEl.focus();
+        return;
+      }
+
+      // Lưu thương hiệu vào danh sách Ghim
+      addBrandToPinnedList(targetBrand.brandLabel, targetBrand.displayTitle);
+
+      // Ẩn hộp gợi ý nếu đang mở
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+    }
+
+    // 6. Ghim / Bỏ ghim trực tiếp từ nút bên trong hộp gợi ý
+    function togglePinBrandDirect(event, encodedBrandLabel, encodedDisplayTitle) {
+      if (event) event.stopPropagation();
+      const brandLabel = decodeURIComponent(encodedBrandLabel);
+      const displayTitle = decodeURIComponent(encodedDisplayTitle);
+      const key = getBrandCanonicalKey(brandLabel);
+
+      const existsIdx = (state.pinnedBrands || []).findIndex(item => getBrandCanonicalKey(item.brandLabel) === key);
+      if (existsIdx >= 0) {
+        state.pinnedBrands.splice(existsIdx, 1);
+        safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
+        renderPinnedBrandsBar();
+        handleBrandSearchInput(state.brandSearchQuery);
+        showToast(`Đã bỏ ghim ${displayTitle}`);
+      } else {
+        addBrandToPinnedList(brandLabel, displayTitle);
+        handleBrandSearchInput(state.brandSearchQuery);
+      }
+    }
+
+    // 7. Hàm lưu thương hiệu vào bộ nhớ máy & hiển thị ngay dưới ô search
+    function addBrandToPinnedList(brandLabel, displayTitle) {
+      if (!Array.isArray(state.pinnedBrands)) state.pinnedBrands = [];
+      const key = getBrandCanonicalKey(brandLabel);
+      const already = state.pinnedBrands.some(item => getBrandCanonicalKey(item.brandLabel) === key);
+
+      if (already) {
+        showToast(`📌 "${displayTitle}" đã được ghim sẵn bên dưới rồi!`);
+        selectBrand(brandLabel);
+        return;
+      }
+
+      state.pinnedBrands.push({
+        brandLabel: brandLabel,     // Tên nhóm dùng để lọc quán (vd: "Highlands")
+        displayTitle: displayTitle  // Tên hiển thị trên thẻ ghim (vd: "Highlands Coffee")
+      });
+
+      safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
+      renderPinnedBrandsBar();
+      selectBrand(brandLabel);
+      showToast(`📌 Đã ghim "${displayTitle}" ngay dưới ô tìm kiếm!`);
+    }
+
+    // 8. Hàm xóa 1 thương hiệu khỏi thanh Ghim khi bấm dấu ✕ trên thẻ ghim
+    function unpinBrandItem(event, encodedBrandLabel) {
+      if (event) event.stopPropagation();
+      const brandLabel = decodeURIComponent(encodedBrandLabel);
+      const key = getBrandCanonicalKey(brandLabel);
+      state.pinnedBrands = (state.pinnedBrands || []).filter(item => getBrandCanonicalKey(item.brandLabel) !== key);
+      safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
+      renderPinnedBrandsBar();
+      showToast(`Đã gỡ ghim ${brandLabel}`);
+    }
+
+    // 9. Hàm vẽ danh sách thương hiệu đã ghim nằm ngay dưới ô search
+    function renderPinnedBrandsBar() {
+      const bar = document.getElementById('pinnedBrandsBar');
+      const listEl = document.getElementById('pinnedBrandsList');
+      if (!bar || !listEl) return;
+
+      const list = Array.isArray(state.pinnedBrands) ? state.pinnedBrands : [];
+      if (list.length === 0) {
+        bar.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      listEl.innerHTML = list.map(item => {
+        const isActive = !state.selectedGroupId && state.selectedBrand !== 'all' &&
+          getBrandCanonicalKey(state.selectedBrand) === getBrandCanonicalKey(item.brandLabel);
+        const encoded = encodeURIComponent(item.brandLabel);
+
+        return `
+          <div class="inline-flex items-center rounded-lg border text-xs font-bold overflow-hidden transition-all ${isActive ? 'bg-hl-red text-white border-hl-redDark shadow-xs' : 'bg-white text-hl-brown border-yellow-400 hover:bg-yellow-100'}">
+            <button
+              type="button"
+              onclick="selectBrand(decodeURIComponent('${encoded}'))"
+              class="px-2.5 py-1 flex items-center gap-1"
+              title="Bấm để lọc nhanh các quán ${escapeHTML(item.displayTitle)}"
+            >
+              <span>☕ ${escapeHTML(item.displayTitle)}</span>
+            </button>
+            <button
+              type="button"
+              onclick="unpinBrandItem(event, '${encoded}')"
+              class="px-1.5 py-1 text-[10px] opacity-75 hover:opacity-100 border-l ${isActive ? 'border-white/25' : 'border-yellow-300'}"
+              title="Bỏ ghim"
+            >✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Tự động đóng hộp gợi ý khi bấm chuột/chạm ra vùng ngoài
+    document.addEventListener('click', (ev) => {
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      const inputEl = document.getElementById('brandSearchInput');
+      if (!dropdown || dropdown.classList.contains('hidden')) return;
+      if (ev.target !== inputEl && !dropdown.contains(ev.target)) {
+        dropdown.classList.add('hidden');
+      }
+    });
+
 
     function selectBrand(brandKey) {
       resetStorePage();
@@ -3773,7 +4040,266 @@ let state = {
       state.selectedBrand = brandKey;
       renderBrandChips(); scrollBrandChipIntoView(brandKey); renderStoreList();
     }
+// =========================================================================
+    // [MỚI] TÍNH NĂNG SEARCH THƯƠNG HIỆU (GỢI Ý TỪ DATA.JS) & GHIM THƯƠNG HIỆU
+    // =========================================================================
 
+    // 1. Hàm lấy danh sách tất cả thương hiệu hiện có trong data.js (và quán tự thêm)
+    function getAvailableBrandSuggestions() {
+      const allStores = getEnrichedStores();
+      const brandMap = new Map();
+
+      allStores.forEach(store => {
+        if (!store.brand) return;
+        const key = store.brandKey;
+        if (!brandMap.has(key)) {
+          // Lấy tên hiển thị đầy đủ (ví dụ: nếu là Highlands thì gợi ý rõ "Highlands Coffee")
+          const fullSampleName = (store.brand === 'Highlands') ? 'Highlands Coffee' : store.brand;
+          brandMap.set(key, {
+            brandKey: key,
+            brandLabel: store.brand,       // Tên nhóm chuẩn trong app (vd: "Highlands")
+            displayTitle: fullSampleName,  // Tên gợi ý dễ hiểu (vd: "Highlands Coffee")
+            count: 0,
+            sampleStoreNames: []
+          });
+        }
+        const entry = brandMap.get(key);
+        entry.count += 1;
+        if (entry.sampleStoreNames.length < 2) {
+          entry.sampleStoreNames.push(store.name);
+        }
+      });
+
+      return Array.from(brandMap.values());
+    }
+
+    // 2. Hàm chạy mỗi khi bạn gõ chữ vào ô "Tìm nhanh thương hiệu"
+    function handleBrandSearchInput(rawVal) {
+      state.brandSearchQuery = rawVal;
+      const clearBtn = document.getElementById('btnClearBrandSearch');
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (!dropdown) return;
+
+      const trimmed = String(rawVal || '').trim();
+      if (clearBtn) clearBtn.classList.toggle('hidden', !trimmed);
+
+      // Nếu ô trống thì ẩn hộp gợi ý
+      if (!trimmed) {
+        dropdown.classList.add('hidden');
+        dropdown.innerHTML = '';
+        return;
+      }
+
+      const normQuery = normalizeVietnamese(trimmed);
+      const allBrands = getAvailableBrandSuggestions();
+
+      // Lọc các thương hiệu khớp với từ khóa (vd: "high" -> khớp "Highlands Coffee")
+      const matches = allBrands.filter(b => {
+        const hay = normalizeVietnamese(`${b.brandLabel} ${b.displayTitle} ${b.sampleStoreNames.join(' ')}`);
+        return hay.includes(normQuery);
+      });
+
+      if (matches.length === 0) {
+        dropdown.innerHTML = `<div class="px-3 py-2 text-xs text-hl-brown/65">Không thấy thương hiệu "${escapeHTML(trimmed)}" trong data.js</div>`;
+        dropdown.classList.remove('hidden');
+        return;
+      }
+
+      // Vẽ danh sách gợi ý xổ xuống
+      dropdown.innerHTML = matches.map(m => {
+        const isAlreadyPinned = (state.pinnedBrands || []).some(p => getBrandCanonicalKey(p.brandLabel) === m.brandKey);
+        return `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 hover:bg-hl-cream cursor-pointer transition-colors">
+            <div onclick="chooseSuggestedBrand('${encodeURIComponent(m.brandLabel)}', '${encodeURIComponent(m.displayTitle)}')" class="flex-1 min-w-0">
+              <p class="text-xs font-extrabold text-hl-brown truncate">☕ ${escapeHTML(m.displayTitle)}</p>
+              <p class="text-[10px] text-hl-brown/65 truncate">Có ${m.count} quán • Vd: ${escapeHTML(m.sampleStoreNames[0] || '')}</p>
+            </div>
+            <button
+              type="button"
+              onclick="togglePinBrandDirect(event, '${encodeURIComponent(m.brandLabel)}', '${encodeURIComponent(m.displayTitle)}')"
+              class="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border ${isAlreadyPinned ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15 hover:bg-yellow-100'}"
+            >
+              ${isAlreadyPinned ? '📌 Đã ghim' : '📌 Ghim'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      dropdown.classList.remove('hidden');
+    }
+
+    // 3. Khi bấm chọn 1 dòng gợi ý trong danh sách xổ xuống
+    function chooseSuggestedBrand(encodedBrandLabel, encodedDisplayTitle) {
+      const brandLabel = decodeURIComponent(encodedBrandLabel);
+      const displayTitle = decodeURIComponent(encodedDisplayTitle);
+
+      // Điền tên đầy đủ vào ô search để bạn thấy rõ quán đã chọn
+      const inputEl = document.getElementById('brandSearchInput');
+      if (inputEl) inputEl.value = displayTitle;
+      state.brandSearchQuery = displayTitle;
+
+      const clearBtn = document.getElementById('btnClearBrandSearch');
+      if (clearBtn) clearBtn.classList.remove('hidden');
+
+      // Ẩn hộp gợi ý và lọc danh sách quán theo thương hiệu đó ngay lập tức
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+
+      selectBrand(brandLabel);
+    }
+
+    // 4. Nút xóa nhanh nội dung ô search thương hiệu
+    function clearBrandSearchInput() {
+      const inputEl = document.getElementById('brandSearchInput');
+      if (inputEl) inputEl.value = '';
+      state.brandSearchQuery = '';
+      const clearBtn = document.getElementById('btnClearBrandSearch');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+    }
+
+    // 5. Khi bấm nút "📌 Ghim" bên cạnh ô search thương hiệu
+    function pinCurrentSearchedBrand() {
+      const inputEl = document.getElementById('brandSearchInput');
+      const rawText = (inputEl ? inputEl.value : state.brandSearchQuery || '').trim();
+      const allBrands = getAvailableBrandSuggestions();
+
+      let targetBrand = null;
+
+      // Trường hợp A: Bạn đang gõ chữ trong ô search (vd: "high" hoặc "Highlands Coffee")
+      if (rawText) {
+        const norm = normalizeVietnamese(rawText);
+        targetBrand = allBrands.find(b =>
+          normalizeVietnamese(b.displayTitle) === norm ||
+          normalizeVietnamese(b.brandLabel) === norm ||
+          normalizeVietnamese(b.displayTitle).includes(norm)
+        );
+      }
+
+      // Trường hợp B: Ô search đang trống nhưng bạn đang bấm chọn 1 chip thương hiệu bên dưới
+      if (!targetBrand && state.selectedBrand && state.selectedBrand !== 'all') {
+        const selKey = getBrandCanonicalKey(state.selectedBrand);
+        targetBrand = allBrands.find(b => b.brandKey === selKey);
+      }
+
+      if (!targetBrand) {
+        showToast('⚠️ Hãy gõ hoặc chọn một thương hiệu (vd: Highlands) trước khi bấm Ghim!');
+        if (inputEl) inputEl.focus();
+        return;
+      }
+
+      // Lưu thương hiệu vào danh sách Ghim
+      addBrandToPinnedList(targetBrand.brandLabel, targetBrand.displayTitle);
+
+      // Ẩn hộp gợi ý nếu đang mở
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      if (dropdown) dropdown.classList.add('hidden');
+    }
+
+    // 6. Ghim / Bỏ ghim trực tiếp từ nút bên trong hộp gợi ý
+    function togglePinBrandDirect(event, encodedBrandLabel, encodedDisplayTitle) {
+      if (event) event.stopPropagation();
+      const brandLabel = decodeURIComponent(encodedBrandLabel);
+      const displayTitle = decodeURIComponent(encodedDisplayTitle);
+      const key = getBrandCanonicalKey(brandLabel);
+
+      const existsIdx = (state.pinnedBrands || []).findIndex(item => getBrandCanonicalKey(item.brandLabel) === key);
+      if (existsIdx >= 0) {
+        state.pinnedBrands.splice(existsIdx, 1);
+        safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
+        renderPinnedBrandsBar();
+        handleBrandSearchInput(state.brandSearchQuery);
+        showToast(`Đã bỏ ghim ${displayTitle}`);
+      } else {
+        addBrandToPinnedList(brandLabel, displayTitle);
+        handleBrandSearchInput(state.brandSearchQuery);
+      }
+    }
+
+    // 7. Hàm lưu thương hiệu vào bộ nhớ máy & hiển thị ngay dưới ô search
+    function addBrandToPinnedList(brandLabel, displayTitle) {
+      if (!Array.isArray(state.pinnedBrands)) state.pinnedBrands = [];
+      const key = getBrandCanonicalKey(brandLabel);
+      const already = state.pinnedBrands.some(item => getBrandCanonicalKey(item.brandLabel) === key);
+
+      if (already) {
+        showToast(`📌 "${displayTitle}" đã được ghim sẵn bên dưới rồi!`);
+        selectBrand(brandLabel);
+        return;
+      }
+
+      state.pinnedBrands.push({
+        brandLabel: brandLabel,     // Tên nhóm dùng để lọc quán (vd: "Highlands")
+        displayTitle: displayTitle  // Tên hiển thị trên thẻ ghim (vd: "Highlands Coffee")
+      });
+
+      safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
+      renderPinnedBrandsBar();
+      selectBrand(brandLabel);
+      showToast(`📌 Đã ghim "${displayTitle}" ngay dưới ô tìm kiếm!`);
+    }
+
+    // 8. Hàm xóa 1 thương hiệu khỏi thanh Ghim khi bấm dấu ✕ trên thẻ ghim
+    function unpinBrandItem(event, encodedBrandLabel) {
+      if (event) event.stopPropagation();
+      const brandLabel = decodeURIComponent(encodedBrandLabel);
+      const key = getBrandCanonicalKey(brandLabel);
+      state.pinnedBrands = (state.pinnedBrands || []).filter(item => getBrandCanonicalKey(item.brandLabel) !== key);
+      safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
+      renderPinnedBrandsBar();
+      showToast(`Đã gỡ ghim ${brandLabel}`);
+    }
+
+    // 9. Hàm vẽ danh sách thương hiệu đã ghim nằm ngay dưới ô search
+    function renderPinnedBrandsBar() {
+      const bar = document.getElementById('pinnedBrandsBar');
+      const listEl = document.getElementById('pinnedBrandsList');
+      if (!bar || !listEl) return;
+
+      const list = Array.isArray(state.pinnedBrands) ? state.pinnedBrands : [];
+      if (list.length === 0) {
+        bar.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      listEl.innerHTML = list.map(item => {
+        const isActive = !state.selectedGroupId && state.selectedBrand !== 'all' &&
+          getBrandCanonicalKey(state.selectedBrand) === getBrandCanonicalKey(item.brandLabel);
+        const encoded = encodeURIComponent(item.brandLabel);
+
+        return `
+          <div class="inline-flex items-center rounded-lg border text-xs font-bold overflow-hidden transition-all ${isActive ? 'bg-hl-red text-white border-hl-redDark shadow-xs' : 'bg-white text-hl-brown border-yellow-400 hover:bg-yellow-100'}">
+            <button
+              type="button"
+              onclick="selectBrand(decodeURIComponent('${encoded}'))"
+              class="px-2.5 py-1 flex items-center gap-1"
+              title="Bấm để lọc nhanh các quán ${escapeHTML(item.displayTitle)}"
+            >
+              <span>☕ ${escapeHTML(item.displayTitle)}</span>
+            </button>
+            <button
+              type="button"
+              onclick="unpinBrandItem(event, '${encoded}')"
+              class="px-1.5 py-1 text-[10px] opacity-75 hover:opacity-100 border-l ${isActive ? 'border-white/25' : 'border-yellow-300'}"
+              title="Bỏ ghim"
+            >✕</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Tự động đóng hộp gợi ý khi bấm chuột/chạm ra vùng ngoài
+    document.addEventListener('click', (ev) => {
+      const dropdown = document.getElementById('brandSuggestDropdown');
+      const inputEl = document.getElementById('brandSearchInput');
+      if (!dropdown || dropdown.classList.contains('hidden')) return;
+      if (ev.target !== inputEl && !dropdown.contains(ev.target)) {
+        dropdown.classList.add('hidden');
+      }
+    });
     function selectGroup(groupId) {
       resetStorePage();
       const prevActive = state.selectedGroupId ? ('grp:' + state.selectedGroupId) : state.selectedBrand;
@@ -4414,19 +4940,19 @@ let state = {
         baselineCurveWeekend: [26, 54, 80, 84, 70, 60, 56, 56, 56, 60, 70, 76, 82, 86, 82, 62, 32]
       }
     };
-
-    function classifyStoreCluster(store) {
+function classifyStoreCluster(store) {
       const text = normalizeVietnamese(`${store.name || ''} ${store.storeType || ''} ${store.area || ''} ${store.address || ''}`);
       if (/aeon|mall|trung tam thuong mai|plaza|vincom|gigamall|crescent|takashimaya|estella|lotte|emart|van hanh|parcel/.test(text)) {
         return CROWD_CLUSTERS.MALL_RETAIL;
       }
-      if (/van phong|office|toa nha|tower|etwon|etow|cong hoa|nguyen hue|le loi|dong khoi|ham nghi|ton duc thang|khu che xuat|khu cong nghiep|kcn/.test(text)) {
+      if (/van phong|office|toa nha|tower|etwon|etow|cong hoa|nguyen hue|le loi|dong khoi|ham nghi|ton duc thang|khu che xuat|khu cong nghiep|kcn|quan 1|q 1|quan 3|q 3|quan 5|q 5|su van hanh/.test(text)) {
         return CROWD_CLUSTERS.OFFICE_CORE;
       }
       if (/2 tang|3 tang|rong rai|san vuon|garden|flagship|signature|celadon/.test(text) || (store.sizeCategory === 'large' && store.socketLevel === 'high')) {
         return CROWD_CLUSTERS.STUDY_WORK_HUB;
       }
-      if (/khu dan cu|kdc|noi khu|duong so|chung cu|cu xa|ten lua|binh tri dong/.test(text) || store.sizeCategory === 'small') {
+      // Nhận diện nhóm Khu dân cư ngoại thành / Trục đường lớn (Trung Mỹ Tây, Q.12, Hóc Môn, Bình Tân, Vĩnh Lộc, Tân Phú...)
+      if (/trung my tay|quan 12|q 12|hoc mon|vinh loc|binh tan|binh hung hoa|tan phu|khu dan cu|kdc|noi khu|duong so|chung cu|cu xa|ten lua|binh tri dong/.test(text) || store.sizeCategory === 'small') {
         return CROWD_CLUSTERS.RESIDENTIAL_LOCAL;
       }
       return CROWD_CLUSTERS.STREET_PASSBY;
@@ -4474,47 +5000,105 @@ let state = {
       return { offset, sampleCount };
     }
 
-    // Nội suy theo phút trong giờ + độ trễ pha App 15-30p + phân tách Tại quán vs Đơn App
+    function getBranchFingerprintSeed(store) {
+      const uniqueStr = `${store.id || ''}|${store.name || ''}|${store.address || ''}`;
+      let hash = 2166136261;
+      for (let i = 0; i < uniqueStr.length; i++) {
+        hash ^= uniqueStr.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return Math.abs(hash);
+    }
+
+    // Dựng đường cong 17 mốc giờ (06h -> 22h) sát thực tế Google Maps Live từng khu vực
+    function buildSmartArchetypeCurve(store, isWeekend) {
+      const fullText = normalizeVietnamese(
+        `${store.name || ''} ${store.brand || ''} ${store.storeType || ''} ${store.area || ''} ${store.address || ''} ${store.socketNote || ''}`
+      );
+
+      const seed = getBranchFingerprintSeed(store);
+      const branchBias = (seed % 7) - 3; // Lệch tự nhiên từng chi nhánh (-3% đến +3%)
+      const microJitter = (hourIdx) => (((Math.abs(seed + hourIdx * 37) % 7) - 3));
+
+      // Mốc giờ: 6h  7h  8h  9h 10h 11h 12h 13h 14h 15h 16h 17h 18h 19h 20h 21h 22h
+      // Mặc định mặt tiền/khu dân cư: Đông sáng (7h-9h) & tối (19h-21h), VẮNG buổi trưa (12h-14h)
+      let curve = isWeekend
+        ? [24, 58, 82, 78, 56, 40, 32, 30, 36, 48, 60, 72, 82, 86, 80, 56, 26]
+        : [22, 60, 80, 68, 46, 36, 28, 26, 32, 44, 54, 64, 74, 80, 76, 52, 24];
+
+      if (/aeon|mall|trung tam thuong mai|plaza|vincom|gigamall|crescent|takashimaya|lotte|emart|van hanh/.test(fullText)) {
+        // Nhóm TTTM: Trưa & Tối rất đông
+        curve = isWeekend
+          ? [10, 20, 38, 56, 76, 88, 92, 92, 86, 84, 88, 92, 95, 95, 88, 68, 25]
+          : [10, 15, 28, 40, 54, 72, 82, 78, 64, 56, 62, 74, 84, 88, 82, 60, 22];
+      } else if (/quan 1|q 1|quan 3|q 3|quan 5|q 5|cong hoa|nguyen hue|le loi|dong khoi|su van hanh|van phong|tower|etow/.test(fullText)) {
+        // Nhóm Văn phòng / Trung tâm: Đông giờ đi làm sáng & nghỉ trưa
+        curve = isWeekend
+          ? [16, 36, 58, 68, 66, 60, 58, 56, 58, 62, 68, 72, 76, 76, 68, 48, 22]
+          : [24, 62, 84, 72, 54, 74, 86, 78, 52, 46, 52, 60, 66, 70, 64, 44, 20];
+      } else if (/lab|roastery|specialty|xuong|artisan|brew|pour/.test(fullText)) {
+        curve = isWeekend
+          ? [12, 28, 56, 78, 84, 72, 56, 58, 72, 80, 76, 62, 48, 42, 34, 22, 14]
+          : [12, 26, 50, 72, 76, 62, 46, 50, 66, 72, 68, 54, 42, 36, 28, 18, 12];
+      } else if (/24h|24\/7|thuc|three oclock|study|work|coworking/.test(fullText) || (store.socketLevel === 'high' && store.sizeCategory === 'large')) {
+        // Nhóm ngồi học/làm việc 2 tầng rộng rãi: trưa vừa phải, chiều tối đông
+        curve = isWeekend
+          ? [22, 46, 72, 80, 76, 64, 56, 54, 62, 72, 78, 78, 76, 82, 84, 72, 52]
+          : [20, 44, 68, 74, 68, 56, 48, 46, 56, 66, 70, 68, 68, 78, 80, 68, 48];
+      } else if (/take away|takeaway|kiosk|ki-ot|nho gon/.test(fullText) || store.sizeCategory === 'small') {
+        curve = isWeekend
+          ? [24, 54, 72, 62, 46, 38, 42, 38, 34, 38, 44, 50, 56, 60, 50, 32, 16]
+          : [28, 66, 80, 58, 38, 44, 54, 44, 32, 32, 38, 46, 50, 54, 44, 26, 14];
+      }
+
+      return curve.map((val, idx) => Math.max(10, Math.min(95, val + branchBias + microJitter(idx))));
+    }
+
+    function hasGenericDefaultCurve(arr) {
+      if (!Array.isArray(arr) || arr.length < 17) return true;
+      const minVal = Math.min(...arr);
+      const maxVal = Math.max(...arr);
+      return (maxVal - minVal) <= 5;
+    }
+
     function diagnoseCrowdAtHour(store, hourFloat, isWeekend, options = {}) {
       if (hourFloat < store.openHour || hourFloat >= store.closeHour) {
         return null;
       }
 
       const cluster = classifyStoreCluster(store);
-      const hourlyArray = isWeekend ? store.crowdWeekend : store.crowdWeekday;
-      const baseCurve = isWeekend ? cluster.baselineCurveWeekend : cluster.baselineCurveWeekday;
+      const rawHourly = isWeekend ? store.crowdWeekend : store.crowdWeekday;
+
+      const historicalCurve = (store.isCustom || hasGenericDefaultCurve(rawHourly))
+        ? buildSmartArchetypeCurve(store, isWeekend)
+        : rawHourly;
 
       const currIdx = Math.max(0, Math.min(16, Math.floor(hourFloat) - 6));
       const nextIdx = Math.min(16, currIdx + 1);
       const currHourInt = currIdx + 6;
       const frac = Math.max(0, Math.min(1, hourFloat - Math.floor(hourFloat)));
 
-      const baseCurr = hourlyArray[currIdx] ?? 40;
-      const baseNext = hourlyArray[nextIdx] ?? baseCurr;
-      // Đường cong tăng tốc đầu giờ khi đi vào cao điểm (ví dụ 7h vắng -> 7h30 đông)
-      const smoothFrac = baseNext >= baseCurr ? Math.pow(frac, 1.35) : frac;
-      let dineInPct = baseCurr + (baseNext - baseCurr) * smoothFrac;
+      const histCurr = historicalCurve[currIdx] ?? 40;
+      const histNext = historicalCurve[nextIdx] ?? histCurr;
+      const smoothFrac = histNext >= histCurr ? Math.pow(frac, 1.2) : frac;
+      const expectedBaseline = Math.max(10, Math.min(95, Math.round(histCurr + (histNext - histCurr) * smoothFrac)));
 
-      // Đường cơ sở kỳ vọng của cụm μ(t)
-      const muCurr = baseCurve[currIdx] ?? baseCurr;
-      const muNext = baseCurve[nextIdx] ?? muCurr;
-      const expectedBaseline = Math.round(muCurr + (muNext - muCurr) * smoothFrac);
+      let dineInPct = expectedBaseline;
 
-      // 1.1 Độ trễ pha cao điểm App sớm hơn 15-30 phút (sáng 07:15-08:30, trưa 11:00-12:30, tối 18:15-20:00)
-      const leadHourFloat = Math.min(store.closeHour - 0.1, hourFloat + 0.38); // sớm ~23 phút
+      // Đơn App đi trước cao điểm 20 phút (giảm sóng cộng ảo ở khu dân cư/mặt tiền ngoại thành)
+      const leadHourFloat = Math.min(store.closeHour - 0.1, hourFloat + 0.35);
       const leadIdx = Math.max(0, Math.min(16, Math.floor(leadHourFloat) - 6));
       const leadNextIdx = Math.min(16, leadIdx + 1);
       const leadFrac = Math.max(0, Math.min(1, leadHourFloat - Math.floor(leadHourFloat)));
-      const leadRaw = (hourlyArray[leadIdx] ?? baseCurr) + ((hourlyArray[leadNextIdx] ?? baseNext) - (hourlyArray[leadIdx] ?? baseCurr)) * leadFrac;
+      const leadRaw = (historicalCurve[leadIdx] ?? histCurr) + ((historicalCurve[leadNextIdx] ?? histNext) - (historicalCurve[leadIdx] ?? histCurr)) * leadFrac;
 
-      const isMorningAppWave = hourFloat >= 7.15 && hourFloat <= 8.6;
-      const isLunchAppWave = hourFloat >= 11.0 && hourFloat <= 12.6;
-      const isEveningAppWave = hourFloat >= 18.2 && hourFloat <= 20.1;
-      const appWaveBoost = isMorningAppWave ? 16 : (isLunchAppWave ? 22 : (isEveningAppWave ? 14 : 0));
+      const isOfficeOrMall = (cluster.key === 'OFFICE_CORE' || cluster.key === 'MALL_RETAIL');
+      const isMorningAppWave = hourFloat >= 7.15 && hourFloat <= 8.65;
+      const isLunchAppWave = hourFloat >= 11.2 && hourFloat <= 13.25;
+      const isEveningAppWave = hourFloat >= 18.2 && hourFloat <= 20.2;
+      const appWaveBoost = isMorningAppWave ? 12 : (isLunchAppWave ? (isOfficeOrMall ? 20 : 6) : (isEveningAppWave ? 12 : 0));
+      let appLoadPct = (leadRaw * 0.72 + appWaveBoost) * (isOfficeOrMall ? cluster.appConversionMultiplier : 1.05);
 
-      let appLoadPct = (leadRaw * 0.78 + appWaveBoost) * cluster.appConversionMultiplier;
-
-      // 1.2 Nhịp quay vòng bàn theo khung giờ & Cuối tuần / Thời tiết / Mùa vụ
       const weather = options.weather || state.crowdWeather || 'normal';
       const flashSale = options.flashSale !== undefined ? options.flashSale : Boolean(state.crowdFlashSale);
       const newTrend = options.newTrend !== undefined ? options.newTrend : Boolean(state.crowdNewTrend);
@@ -4524,61 +5108,57 @@ let state = {
       if (hourFloat < 10.5) {
         dayPartLabel = 'Sáng sớm (mang đi / quay vòng nhanh)';
         turnoverRate = 1.35;
-      } else if (hourFloat < 14.0) {
-        dayPartLabel = 'Giờ trưa (nghỉ trưa / ăn uống)';
+      } else if (hourFloat < 14.5) {
+        dayPartLabel = 'Giờ trưa (nghỉ trưa / nắng nóng)';
         turnoverRate = 1.05;
       }
 
-      if (isWeekend) {
-        dineInPct += cluster.weekendShift * 0.25;
-      }
       if (weather === 'rain') {
         dineInPct += cluster.rainDineInShift;
         appLoadPct += cluster.rainAppShift;
       } else if (weather === 'hot') {
-        dineInPct += cluster.hotDineInShift;
+        dineInPct += isOfficeOrMall ? cluster.hotDineInShift : -4;
         appLoadPct += 8;
       } else if (weather === 'holiday') {
         dineInPct += cluster.holidayShift;
-        appLoadPct += 12;
+        appLoadPct += 14;
       }
 
-      // 1.4 Khuyến mãi, Flash Sale & Món mới / Seasonal
-      const isMajorChain = ['highlands', 'katinat', 'thecoffeehouse', 'phuclong', 'starbucks', 'cheesecoffee', 'congcaphe'].includes(store.brandKey);
+      const isMajorChain = ['highlands', 'katinat', 'thecoffeehouse', 'phuclong', 'starbucks', 'cheesecoffee', 'congcaphe', 'phoenixcafe', 'phoenixcoffee', 'vivastar'].includes(store.brandKey);
       if (flashSale) {
-        appLoadPct += isMajorChain ? 34 : 22;
-        dineInPct += 4;
+        appLoadPct += isMajorChain ? 28 : 18;
+        dineInPct += 5;
       }
       if (newTrend) {
-        dineInPct += isMajorChain ? 14 : 8;
-        appLoadPct += isMajorChain ? 16 : 9;
+        dineInPct += isMajorChain ? 12 : 8;
+        appLoadPct += isMajorChain ? 12 : 8;
       }
 
-      // Tự hiệu chuẩn bằng lịch sử check-in thực tế
+      // Quán quy mô lớn thoáng chỗ hơn
+      if (store.sizeCategory === 'large') dineInPct -= 4;
+      else if (store.sizeCategory === 'small') dineInPct += 5;
+
       const calib = getPersonalCalibrationOffset(store.id, currHourInt);
       dineInPct += calib.offset;
 
-      // 1.3 Đặc thù Mặt bằng & Trần vận hành (Operational Ceiling)
       const capacitySeats = parseCapacityNumber(store);
-      const barThreshold = store.sizeCategory === 'large' ? 84 : (store.sizeCategory === 'medium' ? 76 : 68);
+      const barThreshold = store.sizeCategory === 'large' ? 84 : (store.sizeCategory === 'medium' ? 75 : 66);
       const ceilingTriggered = appLoadPct >= barThreshold;
       if (ceilingTriggered) {
-        // Kẹt quầy pha chế làm khách ngồi đợi món lâu hơn -> ghế luân chuyển chậm (+6% chiếm chỗ)
-        dineInPct += 6;
+        dineInPct += 5;
       }
 
       dineInPct = Math.max(5, Math.min(100, Math.round(dineInPct)));
       appLoadPct = Math.max(5, Math.min(100, Math.round(appLoadPct)));
 
-      // Điểm tải tổng hợp để hiển thị trạng thái tổng thể & xếp hạng
-      const combinedPercent = Math.max(5, Math.min(100, Math.round(dineInPct * 0.76 + appLoadPct * 0.24)));
+      // Tỷ trọng khách tại bàn 85% + đơn App 15% để không bị đơn ship làm sai lệch mức vắng/đông ghế ngồi
+      const combinedPercent = Math.max(5, Math.min(100, Math.round(dineInPct * 0.85 + appLoadPct * 0.15)));
 
-      // Độ tin cậy chẩn đoán (81% - 94%)
-      let confidencePct = 82;
+      let confidencePct = 85;
       if (calib.sampleCount > 0) confidencePct += Math.min(8, calib.sampleCount * 3);
-      if (isMajorChain) confidencePct += 2;
+      if (isMajorChain || !store.isCustom) confidencePct += 2;
       if (state.simulatedHour === null) confidencePct += 1;
-      confidencePct = Math.min(94, confidencePct);
+      confidencePct = Math.min(95, confidencePct);
 
       return {
         percent: combinedPercent,
@@ -4610,7 +5190,8 @@ let state = {
         return {
           status: 'closed', label: 'Đã đóng cửa', percent: 0, dineInPct: 0, appLoadPct: 0,
           expectedBaseline: 0, deltaFromBaseline: 0, hourlyVelocity: 0,
-          anomalyType: 'NONE', anomalyLabel: '', confidencePct: 88,
+          anomalyType: 'NONE', anomalyLabel: '', gmapsLiveStatus: 'CLOSED',
+          gmapsLiveTitle: 'Đã đóng cửa', confidencePct: 88,
           cluster, ceilingTriggered: false,
           next1h: null, next2h: null, avgNext2h: 100, seatScore: -999,
           forecastText: 'Quán đã đóng cửa', forecastTone: 'closed',
@@ -4630,37 +5211,62 @@ let state = {
       const next1h = next1Diag ? next1Diag.percent : null;
       const next2h = next2Diag ? next2Diag.percent : null;
 
-      // 2. Thuật toán Phát hiện Đột biến Kiểu Android (Z-Score / Spike & Drop Diagnosis)
-      const deltaFromBaseline = percent - expectedBaseline; // P(t) - μ(t)
-      const hourlyVelocity = prevDiag ? (percent - prevDiag.percent) : 0; // ΔP = P(t) - P(t-1)
-      let anomalyType = 'NONE'; // 'SURGE' | 'DROP' | 'NONE'
-      let anomalyLabel = '';
+      const deltaFromBaseline = dineInPct - expectedBaseline;
+      const hourlyVelocity = prevDiag ? (dineInPct - prevDiag.dineInPct) : 0;
 
-      if (deltaFromBaseline >= 14 || hourlyVelocity >= 18) {
+      let gmapsLiveStatus = 'AS_BUSY_AS_IT_GETS';
+      let gmapsLiveTitle = 'Đông đúc như bình thường';
+      let anomalyType = 'NONE';
+      let anomalyLabel = '';
+      let anomalyBoxClass = 'bg-slate-50 text-slate-800 border-slate-200';
+
+      if (deltaFromBaseline >= 10 || hourlyVelocity >= 16) {
+        gmapsLiveStatus = 'BUSIER_THAN_USUAL';
+        gmapsLiveTitle = 'Đông hơn bình thường';
         anomalyType = 'SURGE';
-        const diffShow = deltaFromBaseline >= 14 ? `+${deltaFromBaseline}%` : `+${hourlyVelocity}%/1h`;
-        let reason = 'Cao điểm khung giờ';
+        const diffShow = deltaFromBaseline >= 10 ? `+${deltaFromBaseline}%` : `+${hourlyVelocity}%/1h`;
+        let reason = 'Tăng đột biến so với mọi khi';
         if (nowDiag.ceilingTriggered) reason = 'Đơn app dồn quầy pha chế';
         else if (state.crowdFlashSale) reason = 'Bùng nổ đơn Flash Sale App';
         else if (state.crowdNewTrend) reason = 'Hiệu ứng món mới / Hot Trend';
-        else if (state.crowdWeather === 'rain') reason = 'Mưa lớn dồn đơn giao hàng';
         else if (state.crowdWeather === 'hot') reason = 'Nắng gắt khách tránh nóng';
         else if (state.crowdWeather === 'holiday') reason = 'Cao điểm dịp Lễ / Tết';
-        anomalyLabel = `🔥 Đột biến ${diffShow} so với thường lệ • ${reason}`;
-      } else if (deltaFromBaseline <= -14 || hourlyVelocity <= -18) {
+        anomalyLabel = `🔥 Đông hơn bình thường (${diffShow} so với TB ${expectedBaseline}%) • ${reason}`;
+        anomalyBoxClass = 'bg-orange-50 text-orange-950 border-orange-300';
+      } else if (dineInPct <= 36 || deltaFromBaseline <= -20) {
+        gmapsLiveStatus = 'NOT_BUSY';
+        gmapsLiveTitle = 'Không đông đúc';
         anomalyType = 'DROP';
-        const diffShow = deltaFromBaseline <= -14 ? `${deltaFromBaseline}%` : `${hourlyVelocity}%/1h`;
-        let reason = 'Dễ săn bàn & ổ cắm';
+        anomalyLabel = `🍃 Không đông đúc (${dineInPct}% ghế • thấp hơn hẳn mức cao điểm, dễ chọn bàn đẹp)`;
+        anomalyBoxClass = 'bg-emerald-50 text-emerald-950 border-emerald-300';
+      } else if (deltaFromBaseline <= -10 || hourlyVelocity <= -16) {
+        gmapsLiveStatus = 'LESS_BUSY_THAN_USUAL';
+        gmapsLiveTitle = 'Ít đông đúc hơn bình thường';
+        anomalyType = 'DROP';
+        const diffShow = deltaFromBaseline <= -10 ? `${deltaFromBaseline}%` : `${hourlyVelocity}%/1h`;
+        let reason = 'Thoáng hơn các tuần trước';
         if (state.crowdWeather === 'rain') reason = 'Mưa lớn vãn khách ngồi tại bàn';
-        else if (cluster.key === 'OFFICE_CORE' && isWeekend) reason = 'Cuối tuần cụm văn phòng nghỉ';
-        anomalyLabel = `🍃 Vãn khách đột biến (${diffShow}) • ${reason}`;
+        else if (cluster.key === 'OFFICE_CORE' && isWeekend) reason = 'Cuối tuần văn phòng nghỉ';
+        anomalyLabel = `📉 Ít đông đúc hơn bình thường (${diffShow} so với TB ${expectedBaseline}%) • ${reason}`;
+        anomalyBoxClass = 'bg-teal-50 text-teal-950 border-teal-300';
+      } else if (expectedBaseline <= 44) {
+        gmapsLiveStatus = 'USUALLY_NOT_TOO_BUSY';
+        gmapsLiveTitle = 'Thường không quá đông';
+        anomalyType = 'QUIET_USUAL';
+        anomalyLabel = `☕ Thường không quá đông (Khung giờ này mọi khi đều thoáng ~${expectedBaseline}%)`;
+        anomalyBoxClass = 'bg-sky-50 text-sky-950 border-sky-200';
+      } else {
+        gmapsLiveStatus = 'AS_BUSY_AS_IT_GETS';
+        gmapsLiveTitle = 'Đông đúc như bình thường';
+        anomalyType = 'NORMAL';
+        anomalyLabel = `📊 Đông đúc như bình thường (Đúng nhịp mọi khi ~${expectedBaseline}% của khung giờ này)`;
+        anomalyBoxClass = 'bg-amber-50/70 text-amber-950 border-amber-200';
       }
 
       const validFuture = [next1h, next2h].filter(v => typeof v === 'number');
       const avgNext2h = validFuture.length ? Math.round(validFuture.reduce((a, b) => a + b, 0) / validFuture.length) : percent;
       const peakNext2h = validFuture.length ? Math.max(...validFuture) : percent;
 
-      // Dự báo xu hướng 1-2h tới
       let forecastText = '';
       let forecastTone = 'stable';
       if (next1h === null) {
@@ -4683,7 +5289,6 @@ let state = {
         forecastTone = 'stable';
       }
 
-      // Tính Điểm Săn Chỗ Ngồi (Seat Score) ưu tiên tỷ lệ ghế ngồi trống (100 - dineInPct)
       const isHighlands = store.brandKey === 'highlands' || normalizeVietnamese(store.name).includes('highlands');
       const quietBonus = Math.max(0, 100 - avgNext2h);
       const seatAvailBonus = Math.max(0, 100 - dineInPct) * 0.4;
@@ -4697,7 +5302,9 @@ let state = {
 
       const commonFields = {
         percent, dineInPct, appLoadPct, expectedBaseline, deltaFromBaseline, hourlyVelocity,
-        anomalyType, anomalyLabel, confidencePct: nowDiag.confidencePct,
+        anomalyType, anomalyLabel, anomalyBoxClass,
+        gmapsLiveStatus, gmapsLiveTitle,
+        confidencePct: nowDiag.confidencePct,
         cluster: nowDiag.cluster, capacitySeats: nowDiag.capacitySeats,
         dayPartLabel: nowDiag.dayPartLabel, ceilingTriggered: nowDiag.ceilingTriggered,
         calibSamples: nowDiag.calibSamples,
@@ -4705,18 +5312,17 @@ let state = {
         forecastText, forecastTone
       };
 
-      // Phân loại trạng thái dựa chủ yếu vào khách ngồi tại bàn (dineInPct) + tải tổng hợp
-      const effectiveSeatLoad = Math.round(dineInPct * 0.8 + percent * 0.2);
+      const effectiveSeatLoad = Math.round(dineInPct * 0.85 + percent * 0.15);
       if (effectiveSeatLoad <= 45) {
         return {
           ...commonFields,
           status: 'quiet',
-          label: `Đang vắng (${dineInPct}% bàn)`,
+          label: `Vắng khách (${dineInPct}% bàn)`,
           badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
           dotClass: 'bg-emerald-500'
         };
       }
-      if (effectiveSeatLoad <= 70) {
+      if (effectiveSeatLoad <= 68) {
         return {
           ...commonFields,
           status: 'moderate',
@@ -4733,7 +5339,6 @@ let state = {
         dotClass: 'bg-hl-red'
       };
     }
-
     function setCrowdWeatherContext(weatherKey) {
       state.crowdWeather = weatherKey || 'normal';
       document.querySelectorAll('.weather-chip').forEach(btn => {
@@ -5251,7 +5856,7 @@ let state = {
                 <span class="text-sky-800">🛵 Đơn App: <b>${store.crowdInfo.appLoadPct}%</b>${store.crowdInfo.ceilingTriggered ? ' <span class="text-red-600">(⚠️ Kẹt quầy)</span>' : ''}</span>
                 <span class="text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">🎯 Tin cậy ${store.crowdInfo.confidencePct}%</span>
               </div>
-              ${store.crowdInfo.anomalyType !== 'NONE' ? `<div class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${store.crowdInfo.anomalyType === 'SURGE' ? 'bg-orange-50 text-orange-900 border-orange-300' : 'bg-teal-50 text-teal-900 border-teal-300'}">${escapeHTML(store.crowdInfo.anomalyLabel)}</div>` : ''}
+              ${store.crowdInfo.anomalyType !== 'NONE' ? `<div class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${store.crowdInfo.anomalyBoxClass || 'bg-teal-50 text-teal-900 border-teal-300'}">${escapeHTML(store.crowdInfo.anomalyLabel)}</div>` : ''}
               <div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
                 <span class="min-w-0 break-words">${escapeHTML(store.crowdInfo.forecastText)}</span>
               </div>
@@ -6830,6 +7435,11 @@ function buildShopeeFoodUrl(store) {
       state.sizeOverrides = safeLoadJSON(STORAGE_KEYS.SIZE_OVERRIDES, {});
       const rawPins = safeLoadJSON(STORAGE_KEYS.PINNED_STORES, []);
       state.pinnedStoreIds = Array.isArray(rawPins) ? rawPins.filter(x => typeof x === 'string') : [];
+
+      // [MỚI] Khôi phục danh sách thương hiệu đã ghim từ lần dùng trước
+      const rawPinnedBrands = safeLoadJSON(STORAGE_KEYS.PINNED_BRANDS, []);
+      state.pinnedBrands = Array.isArray(rawPinnedBrands) ? rawPinnedBrands : [];
+
       state.areaOverrides = safeLoadJSON(STORAGE_KEYS.AREA_OVERRIDES, {});
       state.coordOverrides = safeLoadJSON(STORAGE_KEYS.COORD_OVERRIDES, {});
       state.verifiedCoords = safeLoadJSON(STORAGE_KEYS.VERIFIED_COORDS, {});

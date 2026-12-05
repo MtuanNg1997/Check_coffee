@@ -237,7 +237,10 @@ const DEFAULT_STORES = [
       CUSTOM_GROUPS: 'ct_custom_groups_v1',
       HOME_PIN: 'ct_home_pin_v1',
       VERIFIED_COORDS: 'ct_verified_coords_v1',
-      MANUAL_FLAGGED_COORDS: 'ct_manual_flagged_coords_v1'
+      MANUAL_FLAGGED_COORDS: 'ct_manual_flagged_coords_v1',
+      // [MỚI] Lưu danh sách các thương hiệu cà phê đã ghim vào bộ nhớ máy
+      PINNED_BRANDS: 'ct_pinned_brands_v1'
+    
     };
 
     // ==================== 1. CHUẨN THỜI GIAN BẤT BIẾN (UTC MS) ====================
