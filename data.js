@@ -1,6 +1,6 @@
 // ============================================================
-// Coffee Tracking (v60) - Dữ liệu quán mặc định & Cấu hình lưu trữ
-// Tách từ coffee-tracking-pin (59).html
+// Coffee Tracking (v63) - Dữ liệu quán mặc định & Cấu hình lưu trữ
+// Cập nhật từ v62 lên v63
 // ============================================================
 
 const DEFAULT_STORES = [

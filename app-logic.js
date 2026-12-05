@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-github [v62]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v63]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -1256,7 +1256,7 @@ let state = {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v62';
+    const APP_VERSION = 'v63';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -1357,7 +1357,7 @@ let state = {
       const pin = getActiveHomePin();
       return { lat: pin.lat, lng: pin.lng, label: '📌 Tọa độ hiệu chuẩn', isLive: false };
     }
-
+// Cập nhật hiển thị tọa độ GPS & link Google Maps trên Header phụ màu Nâu Espresso
     function updateHeaderGpsBadge() {
       const gpsTextEl = document.getElementById('headerGpsText');
       const gpsBoxEl = document.getElementById('headerGpsDisplay');
@@ -1376,25 +1376,27 @@ let state = {
         const accStr = state.userLocation.acc ? ` (±${Math.round(state.userLocation.acc)}m)` : '';
         gpsTextEl.textContent = `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}${accStr}`;
         if (gpsBoxEl) {
-          gpsBoxEl.className = 'cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold text-emerald-100 bg-black/30 hover:bg-black/40 px-2 py-0.5 rounded-md tabular-nums max-w-full truncate';
+          // Khi đã có GPS: chữ xanh ngọc sáng nổi bật trên nền nâu đậm
+          gpsBoxEl.className = 'cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-emerald-300 bg-black/35 hover:bg-black/50 border border-emerald-400/30 px-2.5 py-1.5 rounded-xl tabular-nums truncate';
         }
         if (gmapsBtnEl) {
           const latStr = lat.toFixed(6);
           const lngStr = lng.toFixed(6);
           gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${latStr},${lngStr}`;
           gmapsBtnEl.title = `Mở Google Maps kiểm tra tọa độ ${latStr}, ${lngStr}`;
-          gmapsBtnEl.className = 'inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-200 hover:text-white bg-black/35 hover:bg-black/50 border border-amber-300/40 px-2 py-0.5 rounded-md transition-colors max-w-full truncate';
+          gmapsBtnEl.className = 'shrink-0 inline-flex items-center gap-1 text-[11px] font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 px-2.5 py-1.5 rounded-xl transition-colors shadow-xs';
         }
       } else {
         gpsTextEl.textContent = '📍 GPS: Chưa định vị';
         if (gpsBoxEl) {
-          gpsBoxEl.className = 'cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold text-white/90 bg-black/25 hover:bg-black/35 px-2 py-0.5 rounded-md tabular-nums max-w-full truncate';
+          // Khi chưa định vị: chữ vàng kem ấm hài hòa với nền nâu
+          gpsBoxEl.className = 'cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-[#F3E5AB] bg-black/30 hover:bg-black/45 border border-white/10 px-2.5 py-1.5 rounded-xl tabular-nums truncate';
         }
         if (gmapsBtnEl) {
           const pin = getActiveHomePin();
           gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${pin.lat.toFixed(6)},${pin.lng.toFixed(6)}`;
           gmapsBtnEl.title = 'Chưa bấm Tìm GPS — bấm để mở vị trí mặc định trên Google Maps';
-          gmapsBtnEl.className = 'inline-flex items-center gap-1 text-[10px] font-bold text-white/80 hover:text-white bg-black/20 hover:bg-black/35 border border-white/15 px-2 py-0.5 rounded-md transition-colors max-w-full truncate';
+          gmapsBtnEl.className = 'shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-white/90 bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-400/20 px-2.5 py-1.5 rounded-xl transition-colors';
         }
       }
     }
@@ -1424,26 +1426,40 @@ let state = {
       }
     }
 
+  // =========================================================================
+    // HÀM XÁO TRỘN NGẪU NHIÊN THỨ TỰ QUÁN (KHI BẤM NÚT "MIX")
+    // =========================================================================
     function mixStoreOrder() {
+      // 1. Lấy toàn bộ danh sách quán hiện có trong ứng dụng
       const allStores = getEnrichedStores();
+      // 2. Tạo danh sách chỉ chứa mã ID của từng quán
       const ids = allStores.map(s => s.id);
+
+      // 3. Thuật toán xáo trộn ngẫu nhiên các mã ID (Fisher-Yates Shuffle)
       for (let i = ids.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         const tmp = ids[i];
         ids[i] = ids[j];
         ids[j] = tmp;
       }
+
+      // 4. Lưu thứ tự ngẫu nhiên mới vào bộ nhớ trạng thái của app
       const orderMap = {};
       ids.forEach((id, idx) => { orderMap[id] = idx; });
       state.mixedOrderMap = orderMap;
-      state.mixMode = true;
-      state.sortByDistance = false;
-      resetStorePage();
-      updateMixButtonUi();
-      renderStoreList();
+      state.mixMode = true;          // Đánh dấu đang bật chế độ Mix
+      state.sortByDistance = false;  // Tạm tắt sắp xếp theo khoảng cách gần nhất
+
+      // 5. Cập nhật lại giao diện ngay lập tức
+      resetStorePage();              // Đưa danh sách về trang 1
+      updateMixButtonUi();           // Đổi màu nút thành "🎲 Mix ✓"
+      renderStoreList();             // Vẽ lại danh sách quán theo thứ tự vừa trộn
+
+      // 6. Ghi âm thầm vào nhật ký lỗi/vận hành để kiểm tra khi cần
       opsLog('info', 'MIX', 'Xáo trộn ngẫu nhiên danh sách quán', `tong=${ids.length}`);
-      showToast('🎲 Đã xáo trộn ngẫu nhiên thứ tự các quán! Bấm "Tìm" để xếp lại quán gần bạn.');
-    }
+
+      // [ĐÃ TẮT THÔNG BÁO ĐEN] Không gọi lệnh showToast(...) ở đây nữa nên sẽ không hiện khung đen dưới màn hình
+    } // <--- KẾT THÚC ĐOẠN CODE THAY THẾ
 
     function updateLiveGpsStatusUi() {
       updateHeaderGpsBadge();
@@ -5435,7 +5451,9 @@ function classifyStoreCluster(store) {
       const maxStableAcc = isDesktopBrowser() ? 1500 : 150; // Android <= 150m là ổn định; PC cho phép Wi-Fi/IP <= 1500m
       return (fix.acc || 9999) <= maxStableAcc;
     }
-
+// =========================================================================
+    // KHU VỰC 1: THUẬT TOÁN GPS & ĐO ĐƯỜNG BỘ OSRM (CHỈ CHẠY Ở NÚT "TÌM")
+    // =========================================================================
     function applyFoundGpsLocation(fix, allow3KmTolerance = false) {
       const next = {
         lat: fix.lat,
@@ -5444,28 +5462,27 @@ function classifyStoreCluster(store) {
         toleranceKm: allow3KmTolerance ? 3 : 0,
         updatedAtMs: Date.now()
       };
-      // [SỬA LỖI ANDROID] Luôn làm mới bộ nhớ đệm quãng đường OSRM mỗi khi bấm "Tìm"
-      // Tránh việc Android dùng lại khoảng cách cũ hoặc chưa kịp cập nhật tọa độ mới
+      // Lưu tọa độ GPS mới vào bộ nhớ trạng thái ứng dụng
       state.userLocation = next;
-      state.sortByDistance = true; // Bật chế độ sắp xếp theo khoảng cách gần nhất
-      state.mixMode = false;       // Tắt chế độ xáo trộn ngẫu nhiên (Mix)
-      state.mixedOrderMap = {};    // Xóa bản đồ thứ tự ngẫu nhiên cũ
-      
-      updateMixButtonUi();         // Cập nhật giao diện nút Mix về trạng thái tắt
-      updateHeaderGpsBadge();      // Hiển thị tọa độ GPS mới lên thanh tiêu đề
-      
-      // Luôn gọi resetRoadCache() bất kể bạn đứng yên hay di chuyển
-      // Để ép hệ thống gọi lại OSRM đo đường đi thực tế chính xác nhất
-      resetRoadCache();            
-      
-      resetStorePage();            // Đưa danh sách về trang 1 để thấy quán gần nhất ngay lập tức
-      renderStoreList();           // Vẽ lại danh sách quán trên màn hình
+      state.sortByDistance = true; // Bật chế độ sắp xếp từ quán gần nhất đến xa nhất
+      state.mixMode = false;       // Tắt chế độ xáo trộn ngẫu nhiên (Mix) nếu đang bật
+      state.mixedOrderMap = {};    // Xóa thứ tự ngẫu nhiên cũ
+
+      updateMixButtonUi();         // Đưa giao diện nút Mix về mặc định
+      updateHeaderGpsBadge();      // Cập nhật tọa độ mới lên thanh tiêu đề trên cùng
+
+      // Xóa bộ nhớ đệm quãng đường OSRM cũ để ép hệ thống đo lại số km thực tế từ vị trí mới
+      resetRoadCache();
+
+      resetStorePage();            // Đưa danh sách về trang 1 để thấy ngay quán gần nhất
+      renderStoreList();           // Vẽ lại danh sách thẻ quán với số km mới
       saveSessionSnapshot();
+
       const scopeLabel = state.selectedGroupId
         ? `nhóm "${(getGroupById(state.selectedGroupId) || {}).name || 'tự tạo'}"`
         : (state.selectedBrand !== 'all' ? `nhóm ${state.selectedBrand}` : 'tất cả quán');
       opsLog('info', 'TIM', 'Áp dụng GPS tìm quán <= 10km', `vitri=${next.lat.toFixed(5)},${next.lng.toFixed(5)} acc=${Math.round(next.acc)}m tol=${next.toleranceKm}km`);
-      showToast(`📍 Đã dò quán gần <= 10 km cho ${scopeLabel}${allow3KmTolerance ? ' (sai số <= 3 km)' : ''}!`);
+      showToast(`📍 Đã dò GPS & xếp quán gần <= 10 km cho ${scopeLabel}${allow3KmTolerance ? ' (sai số <= 3 km)' : ''}!`);
     }
 
     function acceptUnstableGpsFind() {
@@ -5484,6 +5501,7 @@ function classifyStoreCluster(store) {
       showToast('Đã hủy dò vị trí GPS.');
     }
 
+    // Hàm gắn vào nút "Tìm": Chỉ xử lý GPS & đo đường bộ OSRM, không can thiệp biểu đồ giờ
     async function requestUserLocation() {
       const searchInputEl = document.getElementById('searchInput');
       const currentKeyword = (searchInputEl ? searchInputEl.value : state.searchQuery || '').trim();
@@ -5504,7 +5522,7 @@ function classifyStoreCluster(store) {
       }
 
       let bestFix = null;
-      // Thử tối đa 3 lần (1 lần đầu + 2 lần thử bắt lại nếu GPS chưa ổn định)
+      // Thử bắt tín hiệu GPS tối đa 3 lần để lấy tọa độ chính xác nhất
       for (let attempt = 1; attempt <= 3; attempt++) {
         if (btnText) btnText.textContent = attempt === 1 ? 'Đang tìm...' : `Thử lại (${attempt - 1}/2)...`;
         try {
@@ -5522,7 +5540,7 @@ function classifyStoreCluster(store) {
             return;
           }
         } catch (e) {
-          // Tiếp tục thử bắt lại nếu chưa hết 2 lần retry
+          // Bỏ qua lỗi tạm thời để thử lần tiếp theo
         }
       }
 
@@ -5542,6 +5560,85 @@ function classifyStoreCluster(store) {
       }
     }
 
+    // =========================================================================
+    // KHU VỰC 2: NÚT "RE-REQUEST" (CHỈ LÀM MỚI BIỂU ĐỒ & ĐỘ ĐÔNG QUÁN NỘI BỘ)
+    // - KHÔNG gọi GPS, KHÔNG xóa roadCache (giữ nguyên số km đã tìm ở nút "Tìm").
+    // - Ép đồng hồ về đúng phút thực tế hiện tại (new Date()).
+    // - Tính lại hàm evaluateStoreCrowd & diagnoseCrowdAtHour từ mảng giờ trong data.js
+    //   cộng với các điều kiện Mưa/Flash Sale/Lịch sử check-in trong localStorage.
+    // =========================================================================
+    // Biến lưu bộ đếm thời gian để tránh bị lỗi chạy chồng chéo khi bấm nhiều lần
+let reRequestCooldownTimer = null;
+// Biến lưu mốc thời gian (tính bằng mili-giây) khi nút được phép bấm lại
+let reRequestUnlockAtMs = 0;
+
+function reRequestCrowdStats() {
+  const nowMs = Date.now(); // Lấy thời gian hiện tại của máy
+  const btn = document.getElementById('btnReRequestCrowd'); // Tìm nút Re-request trên giao diện
+  const textEl = document.getElementById('reRequestBtnText'); // Tìm phần chữ bên trong nút
+
+  // 1. Kiểm tra nếu chưa hết 10 giây chờ thì báo cho người dùng biết và dừng lại
+  if (nowMs < reRequestUnlockAtMs) {
+    const secLeft = Math.ceil((reRequestUnlockAtMs - nowMs) / 1000);
+    showToast(`⏳ Vui lòng đợi ${secLeft}s nữa để làm mới tiếp!`);
+    return;
+  }
+
+  // 2. Đặt lại chế độ xem về "Giờ hiện tại thực tế" (bỏ giờ giả lập nếu đang chọn)
+  state.simulatedHour = null;
+
+  // 3. Lấy giờ và phút thực tế hiện tại để ghi vào Nhật ký vận hành (Debug Log)
+  const d = new Date(nowMs);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  opsLog('info', 'REREQUEST', 'Làm mới biểu đồ & trạng thái đông quán (không gọi GPS)', `gio=${hh}:${mm}`);
+
+  // 4. Vẽ lại thanh chọn giờ, danh sách quán và biểu đồ chi tiết (nếu đang mở)
+  if (typeof renderTimeSimulatorChips === 'function') renderTimeSimulatorChips();
+  renderStoreList();
+  if (state.activeModalStoreId && !document.getElementById('detailModal').classList.contains('hidden')) {
+    openStoreDetailModal(state.activeModalStoreId);
+  }
+  showToast(`🔄 Đã cập nhật độ đông quán lúc ${hh}:${mm}!`);
+
+  // 5. Thiết lập thời gian khóa nút là 10 GIÂY (10 * 1000 mili-giây)
+  const COOLDOWN_SECONDS = 3;
+  reRequestUnlockAtMs = nowMs + COOLDOWN_SECONDS * 1000;
+
+  // Khóa nút tạm thời và đổi màu sang xám nhạt để báo hiệu đang đếm ngược
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+    btn.classList.add('bg-emerald-800/60', 'cursor-not-allowed');
+  }
+
+  // Xóa bộ đếm cũ nếu còn tồn tại
+  if (reRequestCooldownTimer) clearInterval(reRequestCooldownTimer);
+
+  // Hàm cập nhật số giây đếm ngược hiển thị trên mặt nút (10s -> 9s -> ... -> 1s)
+  const updateCountdownLabel = () => {
+    const remainSec = Math.ceil((reRequestUnlockAtMs - Date.now()) / 1000);
+    if (remainSec > 0) {
+      if (textEl) textEl.textContent = `⏳ ${remainSec}s`;
+    } else {
+      // Hết 10 giây: Dừng đếm, mở khóa nút và trả lại chữ "🔄 Re-request" như ban đầu
+      clearInterval(reRequestCooldownTimer);
+      reRequestCooldownTimer = null;
+      reRequestUnlockAtMs = 0;
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('bg-emerald-800/60', 'cursor-not-allowed');
+        btn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+      }
+      if (textEl) textEl.textContent = '🔄 Re-request';
+    }
+  };
+
+  // Chạy ngay lập tức lần đầu (hiện "⏳ 10s") và lặp lại mỗi 1 giây (1000ms)
+  updateCountdownLabel();
+  reRequestCooldownTimer = setInterval(updateCountdownLabel, 1000);
+}
+    
     // Kiểm tra tọa độ thực: so sánh chéo 4 nguồn (Tìm • Biểu đồ giờ • Map Live • Mở Maps)
     async function runRealCoordinateComparison(forceReopen = true) {
       const origin = getReferenceLocationForAudit();
@@ -7022,16 +7119,131 @@ function buildShopeeFoodUrl(store) {
         showToast(`Đã thêm "${name}" với tọa độ chuẩn!`);
       }
     }
+// =========================================================================
+    // ĐỒNG HỒ THỰC TẾ CỐ ĐỊNH TRÊN HEADER & BỘ VẼ LỊCH 12 THÁNG TRONG NĂM
+    // =========================================================================
+    let calendarViewingYear = new Date().getFullYear();
 
-    let liveClockTimer = null;
+    // 1. Mở cửa sổ xem lịch 12 tháng trong năm
+    function openYearCalendarModal() {
+      calendarViewingYear = new Date().getFullYear();
+      renderYearCalendarGrid(calendarViewingYear);
+      const modal = document.getElementById('yearCalendarModal');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    // 2. Chuyển năm trước / năm sau trong cửa sổ tra cứu lịch
+    function changeCalendarViewYear(delta) {
+      calendarViewingYear += delta;
+      renderYearCalendarGrid(calendarViewingYear);
+    }
+
+    // 3. Quay về đúng năm hiện tại
+    function resetCalendarToTodayYear() {
+      calendarViewingYear = new Date().getFullYear();
+      renderYearCalendarGrid(calendarViewingYear);
+    }
+
+    // 4. Vẽ lưới 12 tháng (Tháng 1 -> Tháng 12) giống lịch hệ thống
+    function renderYearCalendarGrid(year) {
+      const titleEl = document.getElementById('yearCalendarTitle');
+      const gridEl = document.getElementById('yearCalendarGrid');
+      if (!gridEl) return;
+      if (titleEl) titleEl.textContent = `Năm ${year}`;
+
+      const today = new Date();
+      const todayY = today.getFullYear();
+      const todayM = today.getMonth();
+      const todayD = today.getDate();
+
+      const monthNames = [
+        'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4',
+        'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8',
+        'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'
+      ];
+      // Thứ tự cột từ Thứ 2 đến Chủ Nhật (T2, T3, T4, T5, T6, T7, CN)
+      const weekHeaders = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+      let html = '';
+      for (let m = 0; m < 12; m++) {
+        // Tính ngày đầu tháng rơi vào thứ mấy (quy đổi Chủ nhật = 6, Thứ 2 = 0)
+        const firstDayRaw = new Date(year, m, 1).getDay();
+        const startOffset = (firstDayRaw === 0) ? 6 : (firstDayRaw - 1);
+        const daysInMonth = new Date(year, m + 1, 0).getDate();
+
+        let cellsHtml = '';
+        // Các ô trống đầu tháng
+        for (let empty = 0; empty < startOffset; empty++) {
+          cellsHtml += `<div class="h-6"></div>`;
+        }
+        // Các ngày trong tháng
+        for (let d = 1; d <= daysInMonth; d++) {
+          const isToday = (year === todayY && m === todayM && d === todayD);
+          const dayOfWeek = new Date(year, m, d).getDay();
+          const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+
+          let cellCls = 'h-6 w-6 mx-auto flex items-center justify-center rounded-full text-[11px] tabular-nums ';
+          if (isToday) {
+            cellCls += 'bg-sky-500 text-white font-extrabold ring-2 ring-sky-300 shadow-sm';
+          } else if (isWeekend) {
+            cellCls += 'text-gray-400 font-medium';
+          } else {
+            cellCls += 'text-gray-100 font-semibold';
+          }
+          cellsHtml += `<div class="${cellCls}">${d}</div>`;
+        }
+
+        const isCurrentMonth = (year === todayY && m === todayM);
+        html += `
+          <div class="bg-[#222222] rounded-xl p-2.5 border ${isCurrentMonth ? 'border-sky-500/60' : 'border-white/10'}">
+            <div class="text-xs font-extrabold ${isCurrentMonth ? 'text-sky-400' : 'text-gray-200'} mb-2 px-1">
+              ${monthNames[m]}
+            </div>
+            <div class="grid grid-cols-7 gap-0.5 text-center mb-1">
+              ${weekHeaders.map(w => `<div class="text-[10px] font-bold text-gray-400">${w}</div>`).join('')}
+            </div>
+            <div class="grid grid-cols-7 gap-y-0.5 text-center">
+              ${cellsHtml}
+            </div>
+          </div>
+        `;
+      }
+      gridEl.innerHTML = html;
+    }
+
+    // 5. Hàm cập nhật ngày & giờ thực tế trên Header (luôn cố định theo thời gian thực của máy)
     function updateRealtimeClock() {
       const now = new Date();
       const pad = n => String(n).padStart(2, '0');
-      const days = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-      const clockEl = document.getElementById('liveClockText');
-      if (clockEl) clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} • ${days[now.getDay()]} ${pad(now.getDate())}/${pad(now.getMonth() + 1)}`;
-    }
+      const daysFull = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
+      // Cập nhật ô Lịch thực tế hôm nay (#headerCalendarText)
+      const calEl = document.getElementById('headerCalendarText');
+      if (calEl) {
+        const dayName = daysFull[now.getDay()];
+        const dateStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+        calEl.textContent = `${dayName}, ${dateStr}`;
+      }
+
+      // Cập nhật đồng hồ giây thực tế (#liveClockText)
+      const clockEl = document.getElementById('liveClockText');
+      if (clockEl) {
+        clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      }
+
+      // Tự động làm mới trạng thái quán mỗi khi sang phút mới
+      const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`;
+      if (minuteKey !== lastAutoRefreshMinuteKey) {
+        lastAutoRefreshMinuteKey = minuteKey;
+        renderTimeSimulatorChips();
+        if (state.activeTab === 'explore' && state.simulatedHour === null) {
+          renderStoreList();
+        }
+        if (state.activeTab === 'explore' && !document.getElementById('detailModal').classList.contains('hidden')) {
+          renderModalCrowdChart();
+        }
+      }
+    }
     window.addEventListener('beforeunload', (event) => {
       if (!state.exitBackupReminder || !hasAnyUserData()) return;
       event.preventDefault();
