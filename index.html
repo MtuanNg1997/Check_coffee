@@ -94,24 +94,27 @@
        - Thuộc tính "sticky top-0 z-30" giúp cả 2 thanh luôn đứng yên trên cùng khi bạn cuộn trang
        ========================================================================= -->
   <div id="stickyHeaderWrapper" class="sticky top-0 z-30 shadow-md">
-    
-    <!-- 1. HEADER CHÍNH (MÀU ĐỎ): CHỨA LOGO + LỊCH HÔM NAY (BẤM ĐỂ MỞ LỊCH NĂM) + ĐỒNG HỒ -->
+<!-- ==================== 1. HEADER CHÍNH (MÀU ĐỎ) ==================== -->
     <header id="mainTopHeader" class="bg-hl-red text-white">
-      <div class="max-w-lg mx-auto px-4 py-2.5">
+      <!-- Thêm "space-y-2" để tạo khoảng cách đẹp giữa Hàng 1 (Logo/Lịch) và Hàng 2 (GPS hiện tại + GPS maps) -->
+      <div class="max-w-lg mx-auto px-4 py-2.5 space-y-2">
+        
+        <!-- HÀNG 1 TRONG HEADER CHÍNH: Logo + Tên app + Lịch hôm nay + Đồng hồ giây -->
         <div class="flex items-center justify-between gap-2">
-          <!-- Cụm Logo & Tên ứng dụng -->
           <div class="flex items-center gap-2.5 min-w-0">
+            <!-- Icon ly cà phê -->
             <div class="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/20 shrink-0">
               <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-7v3m4-3v3m4-3v3"/>
               </svg>
             </div>
+            
             <div class="min-w-0">
               <h1 class="text-base font-bold leading-tight tracking-tight truncate">Coffee Tracking</h1>
               
-              <!-- Hàng hiển thị Lịch hôm nay (cố định ngày thực tế) & Đồng hồ giây -->
+              <!-- Cụm Lịch hôm nay & Đồng hồ giây -->
               <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
-                <!-- Nút bấm mở bảng Lịch trong năm (không làm thay đổi ngày giờ thực tế ở đây) -->
+                <!-- Nút bấm mở bảng Lịch 12 tháng -->
                 <button
                   type="button"
                   id="headerCalendarBadge"
@@ -133,62 +136,24 @@
             </div>
           </div>
         </div>
-      </div>
-    </header>
 
-    <!-- 2. HEADER PHỤ (MÀU NÂU ESPRESSO): CHỨA NÚT RE-REQUEST, TÌM, VỊ TRÍ GPS, ĐỊA CHỈ HIỆN TẠI TRÊN MAP & Ô TÌM QUÁN -->
-    <div id="subStickyGpsHeader" class="bg-[#3E2723] text-[#FAF6F2] border-t border-white/10 border-b border-[#D4A359]/40">
-      <div class="max-w-lg mx-auto px-3 py-2 space-y-2">
-        
-        <!-- Hàng 1: Re-request | Tìm | Vị trí GPS | Địa chỉ hiện tại trên map -->
-        <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
+        <!-- HÀNG 2 TRONG HEADER CHÍNH (XUỐNG DÒNG): Hiển thị tọa độ GPS hiện tại & Nút 🗺️ GPS maps -->
+        <!-- Đường viền mờ "border-t border-white/15 pt-1.5" giúp tách nhẹ 2 dòng nhìn gọn gàng -->
+        <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-white/15">
           
-          <!-- Nút 1: Re-request (Làm mới độ đông quán, không gọi lại GPS) -->
-          <button
-            type="button"
-            id="btnReRequestCrowd"
-            onclick="reRequestCrowdStats()"
-            title="Cập nhật lại độ đông quán hiện tại"
-            class="shrink-0 inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm"
-          >
-            <span id="reRequestBtnText">🔄 Request</span>
-          </button>
-          <!-- Nút 2: Mix (Xáo trộn ngẫu nhiên thứ tự danh sách quán) -->
-          <button
-            type="button"
-            id="btnMixStores"
-            onclick="mixStoreOrder()"
-            title="Xáo trộn ngẫu nhiên thứ tự các quán"
-            class="shrink-0 inline-flex items-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-bold shadow-sm"
-          >
-            <span>🎲 Mix</span>
-          </button>
-
-          <!-- Nút 2: Tìm (Dò GPS & xếp quán gần nhất) -->
-          <button
-            type="button"
-            id="btnLocateMe"
-            onclick="requestUserLocation()"
-            title="Dò GPS vị trí hiện tại để tìm quán gần nhất"
-            class="shrink-0 inline-flex items-center gap-1 bg-[#D4A359] hover:bg-[#e0b26b] text-[#2D1E17] active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm"
-          >
-            <svg id="gpsIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41M12 8a4 4 0 100 8 4 4 0 000-8z"/>
-            </svg>
-            <span id="gpsBtnText">Tìm</span>
-          </button>
-
-          <!-- Ô 3: Hiển thị tọa độ vị trí GPS hiện tại -->
+          <!-- Ô hiển thị tọa độ GPS hiện tại (Bấm vào để dò lại GPS) -->
+          <!-- Giữ nguyên id="headerGpsDisplay" và id="headerGpsText" để file app-logic.js tự điền tọa độ -->
           <div
             id="headerGpsDisplay"
             onclick="requestUserLocation()"
             title="Tọa độ GPS hiện tại (bấm để dò lại)"
-            class="cursor-pointer flex-1 min-w-[95px] inline-flex items-center justify-center gap-1 text-[10px] font-bold text-[#F3E5AB] bg-black/30 hover:bg-black/45 border border-white/10 px-2 py-1.5 rounded-xl tabular-nums truncate"
+            class="cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-[#F3E5AB] bg-black/30 hover:bg-black/45 border border-white/15 px-2.5 py-1.5 rounded-xl tabular-nums truncate"
           >
             <span id="headerGpsText" class="truncate">📍 GPS: Chưa định vị</span>
           </div>
 
-          <!-- Nút 4: Địa chỉ hiện tại trên map -->
+          <!-- Nút mở vị trí hiện tại lên Google Maps -->
+          <!-- Giữ nguyên id="headerOpenGmapsBtn" để file app-logic.js tự gắn link tọa độ -->
           <a
             id="headerOpenGmapsBtn"
             href="https://www.google.com/maps"
@@ -200,9 +165,59 @@
           >
             <span>🗺️ GPS maps</span>
           </a>
+
         </div>
 
-        <!-- Hàng 2: Ô tìm quán (Đã chuyển từ Header chính xuống Header phụ) -->
+      </div>
+    </header>
+
+    <!-- ==================== 2. HEADER PHỤ (MÀU NÂU ESPRESSO) ==================== -->
+    <!-- Chỉ còn 3 nút chức năng (Request, Mix, Tìm) + Ô tìm kiếm quán nên rất rộng rãi -->
+    <div id="subStickyGpsHeader" class="bg-[#3E2723] text-[#FAF6F2] border-t border-white/10 border-b border-[#D4A359]/40">
+      <div class="max-w-lg mx-auto px-3 py-2 space-y-2">
+        
+        <!-- Hàng 1: 3 nút chức năng chia đều chiều ngang (grid-cols-3) -->
+        <div class="grid grid-cols-3 gap-1.5">
+          
+          <!-- Nút 1: Request (Làm mới độ đông quán) -->
+          <button
+            type="button"
+            id="btnReRequestCrowd"
+            onclick="reRequestCrowdStats()"
+            title="Cập nhật lại độ đông quán hiện tại"
+            class="inline-flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm"
+          >
+            <span id="reRequestBtnText">🔄 Request</span>
+          </button>
+
+          <!-- Nút 2: Mix (Xáo trộn ngẫu nhiên thứ tự danh sách quán) -->
+          <button
+            type="button"
+            id="btnMixStores"
+            onclick="mixStoreOrder()"
+            title="Xáo trộn ngẫu nhiên thứ tự các quán"
+            class="inline-flex items-center justify-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-bold shadow-sm"
+          >
+            <span>🎲 Mix</span>
+          </button>
+
+          <!-- Nút 3: Tìm (Dò GPS & xếp quán gần nhất) -->
+          <button
+            type="button"
+            id="btnLocateMe"
+            onclick="requestUserLocation()"
+            title="Dò GPS vị trí hiện tại để tìm quán gần nhất"
+            class="inline-flex items-center justify-center gap-1 bg-[#D4A359] hover:bg-[#e0b26b] text-[#2D1E17] active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm"
+          >
+            <svg id="gpsIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+            </svg>
+            <span id="gpsBtnText">Tìm</span>
+          </button>
+
+        </div>
+
+        <!-- Hàng 2: Ô tìm kiếm quán -->
         <div id="searchBarContainer" class="relative">
           <input
             type="text"
