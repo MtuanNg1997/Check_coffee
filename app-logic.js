@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-github [v63]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v64]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -166,6 +166,7 @@
         platform: navigator.platform || '',
         userAgent: navigator.userAgent || '',
         stateSnapshot: getCompactStateSnapshot(),
+        uiReport: (typeof getUiDiagnosticReport === 'function') ? getUiDiagnosticReport() : null,
         lastError: lastErrorSummary
       };
     }
@@ -183,6 +184,7 @@
         `Viewport/Scr : ${env.viewport} | screen=${env.screen} | online=${env.online}`,
         `User-Agent   : ${env.userAgent}`,
         `State Snap   : ${env.stateSnapshot ? JSON.stringify(env.stateSnapshot) : 'n/a'}`,
+        `UI Report    : ${env.uiReport ? JSON.stringify(env.uiReport) : 'n/a'}`,
         `Last Error   : ${env.lastError ? JSON.stringify(env.lastError) : 'none'}`,
         `Entries      : showing ${rows.length}/${all.length} (ringMax=${OPS_LOG_MAX})`,
         '-'.repeat(68)
@@ -208,6 +210,154 @@
         logs: opsLogLoad()
       };
     }
+
+    // ==================== (v64) LOG GIAO DIỆN: kiểm tra DOM/ID/tràn khung/modal/tài nguyên lỗi ====================
+    const UI_CRITICAL_IDS = [
+      'detailModal', 'checkinModal', 'opsLogPage', 'opsLogList', 'appVersionBadge', 'searchInput',
+      'modalCrowdClusterBadge', 'modalChartDayType', 'modalChartDayTabs', 'modalCrowdStatusBadge',
+      'modalCrowdDiagnosticBox', 'crowdChartBars'
+    ];
+    const uiResourceErrors = [];
+
+    function uiElDesc(el) {
+      try {
+        const cls = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).slice(0, 3).join('.');
+        return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${cls ? '.' + cls : ''}`;
+      } catch (e) {
+        return '?';
+      }
+    }
+
+    function getUiDiagnosticReport() {
+      const rep = { ok: true };
+      try {
+        rep.missingIds = UI_CRITICAL_IDS.filter(id => !document.getElementById(id));
+        const idCount = {};
+        document.querySelectorAll('[id]').forEach(el => { idCount[el.id] = (idCount[el.id] || 0) + 1; });
+        rep.duplicateIds = Object.keys(idCount).filter(k => idCount[k] > 1);
+        rep.openOverlays = Array.from(document.querySelectorAll('div[id$="Modal"], div[id$="Page"]'))
+          .filter(el => !el.classList.contains('hidden')).map(el => el.id);
+        const de = document.documentElement;
+        rep.hScroll = de.scrollWidth > de.clientWidth + 1;
+        rep.scrollSize = `${de.scrollWidth}x${de.scrollHeight}`;
+        const vw = window.innerWidth || de.clientWidth || 0;
+        const wide = [];
+        const all = document.body ? document.body.querySelectorAll('*') : [];
+        const lim = Math.min(all.length, 2500);
+        for (let i = 0; i < lim && wide.length < 5; i++) {
+          const el = all[i];
+          if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.right > vw + 2) wide.push(`${uiElDesc(el)} right=${Math.round(r.right)}`);
+        }
+        rep.overflowEls = wide;
+        const probe = document.createElement('div');
+        probe.className = 'hidden';
+        document.body.appendChild(probe);
+        rep.tailwindOk = getComputedStyle(probe).display === 'none';
+        probe.remove();
+        const bars = document.getElementById('crowdChartBars');
+        const badge = document.getElementById('modalCrowdStatusBadge');
+        rep.chart = {
+          dayIdx: state.modalChartDayIdx,
+          bars: bars ? bars.children.length : -1,
+          statusBadge: badge ? badge.textContent.trim().slice(0, 40) : null,
+          dayTabs: document.querySelectorAll('[id^="btnChartDay"]').length
+        };
+        rep.resourceErrors = uiResourceErrors.slice(-8);
+        rep.ok = rep.missingIds.length === 0 && rep.duplicateIds.length === 0 && !rep.hScroll && rep.tailwindOk && uiResourceErrors.length === 0;
+      } catch (e) {
+        rep.ok = false;
+        rep.reportError = String(e && e.message || e);
+      }
+      return rep;
+    }
+
+    function uiLogToText() {
+      opsLogFlush();
+      const env = getEnvironmentReport();
+      const rows = opsLogLoad().filter(e => String(e.c || '').indexOf('UI-') === 0 || e.l === 'error' || e.l === 'warn');
+      const head = [
+        '=== COFFEE TRACKING UI LOG (giao diện) ===',
+        `File/Version : ${env.fileAndVersion}`,
+        `Exported At  : ${env.exportedAtLocal} | ${env.timeZone} (${env.tzOffset})`,
+        `Viewport/Scr : ${env.viewport} | screen=${env.screen} | online=${env.online}`,
+        `User-Agent   : ${env.userAgent}`,
+        `UI Report    : ${JSON.stringify(env.uiReport)}`,
+        `State Snap   : ${env.stateSnapshot ? JSON.stringify(env.stateSnapshot) : 'n/a'}`,
+        `Entries      : ${rows.length} (UI + Cảnh báo + Lỗi)`,
+        '-'.repeat(68)
+      ];
+      const body = rows.map(e => {
+        let line = `${opsFmtTime(e.t)} [${String(e.l || 'info').toUpperCase().padEnd(5)}] ${e.c}: ${e.m}`;
+        if (e.where) line += ` @ ${e.where}`;
+        if (e.d) line += ` | ${e.d}`;
+        if (e.stack) line += `\n    STACK: ${e.stack}`;
+        return line;
+      });
+      return head.join('\n') + '\n' + body.join('\n');
+    }
+
+    async function copyUiLog() {
+      const text = uiLogToText();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast('Đã copy Log Giao diện — dán thẳng vào chat!');
+          return;
+        }
+      } catch (e) {}
+      if (fallbackCopyText(text)) showToast('Đã copy Log Giao diện — dán thẳng vào chat!');
+      else showToast('Không copy tự động được, hãy bấm "Tải .txt" hoặc "Tải .json".');
+    }
+
+    function runUiAudit(reason) {
+      const r = getUiDiagnosticReport();
+      const bad = r.missingIds.length || r.duplicateIds.length || r.hScroll || !r.tailwindOk;
+      opsLog(bad ? 'warn' : 'info', 'UI-KIEM-TRA', `Kiểm tra giao diện (${reason || 'thủ công'}): ${bad ? 'CÓ VẤN ĐỀ' : 'ổn'}`, {
+        missing: r.missingIds, dup: r.duplicateIds, hScroll: r.hScroll, over: r.overflowEls, tw: r.tailwindOk, open: r.openOverlays
+      });
+      return r;
+    }
+
+    function initUiWatch() {
+      try {
+        window.addEventListener('error', ev => {
+          const t = ev && ev.target;
+          if (!t || t === window || !t.tagName) return;
+          const src = t.src || t.href || '';
+          uiResourceErrors.push(`${t.tagName.toLowerCase()}:${String(src).slice(0, 100)}`);
+          opsLog('error', 'UI-TAI-NGUYEN', `Không tải được ${t.tagName.toLowerCase()}`, { src: String(src).slice(0, 160) });
+          opsLogFlush();
+        }, true);
+        document.addEventListener('securitypolicyviolation', ev => {
+          opsLog('error', 'UI-CSP', 'Bị chặn bởi CSP', { directive: ev.violatedDirective, blocked: String(ev.blockedURI || '').slice(0, 120) });
+        });
+        if (typeof MutationObserver === 'function') {
+          ['detailModal', 'checkinModal', 'opsLogPage'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            let wasHidden = el.classList.contains('hidden');
+            new MutationObserver(() => {
+              const nowHidden = el.classList.contains('hidden');
+              if (nowHidden !== wasHidden) {
+                wasHidden = nowHidden;
+                opsLog('info', 'UI-MODAL', `${id} ${nowHidden ? 'đóng' : 'mở'}`, { store: state.activeModalStoreId || '' });
+              }
+            }).observe(el, { attributes: true, attributeFilter: ['class'] });
+          });
+        }
+        window.addEventListener('resize', () => {
+          clearTimeout(initUiWatch._rt);
+          initUiWatch._rt = setTimeout(() => opsLog('info', 'UI-RESIZE', 'Đổi kích thước màn hình', { vp: `${window.innerWidth}x${window.innerHeight}` }), 600);
+        });
+        setTimeout(() => runUiAudit('khởi động'), 1800);
+      } catch (e) {
+        opsLog('error', 'UI-WATCH', 'initUiWatch lỗi: ' + (e && e.message || e));
+      }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUiWatch);
+    else initUiWatch();
 
     function renderOpsLog() {
       const list = document.getElementById('opsLogList');
@@ -464,6 +614,7 @@ let state = {
       exitBackupReminder: true,
       activeModalStoreId: null,
       modalChartDayType: 'weekday',
+      modalChartDayIdx: 0, // v64: 0=T2 ... 6=CN (biểu đồ 7 ngày)
       manualSizeOverrideInAddModal: false
     };
 
@@ -907,33 +1058,107 @@ let state = {
       // Luôn chuẩn hóa Title Case (ví dụ: "NOVA COFFEE", "Nova coffee", "Nova Coffee" -> đều thành "Nova Coffee")
       return cleanTokens.slice(0, takeCount).map(tok => titleCaseWord(tok)).join(' ') || 'Khác';
     }
-
-    function inferSmartSizeAndCapacity({ name = '', address = '', area = '', district = '', storeType = '', socketNote = '', rawSmartText = '' }) {
+// =========================================================================
+    // [NÂNG CẤP v65] BỘ MÁY TỰ ĐỘNG CHUẨN HÓA MẶT BẰNG & QUY MÔ CHO TOÀN BỘ 137 QUÁN
+    // - Tự quét tên quán, địa chỉ, khu vực, ghi chú ổ cắm để phân loại chuẩn thực địa.
+    // - Tự động áp dụng cho cả 137 quán (trừ những quán bạn đã bấm "Sửa quy mô" bằng tay).
+    // =========================================================================
+    function inferSmartStoreProfile({ name = '', address = '', area = '', district = '', storeType = '', socketNote = '', socketLevel = '', rawSmartText = '' }) {
       const brand = classifyCoffeeBrand(name);
-      const combinedNorm = normalizeVietnamese(`${name} ${address} ${area} ${district} ${storeType} ${socketNote} ${rawSmartText}`).replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
-      let score = 0;
-      const signals = [];
-      if (storeType === 'Streetfront không gian lớn') { score += 2.0; signals.push('loại hình không gian lớn (+2)'); }
-      else if (storeType === 'Streetfront 2 tầng') { score += 1.4; signals.push('loại hình 2 tầng (+1.4)'); }
-      else if (storeType === 'Trung tâm thương mại') { score -= 1.3; signals.push('loại hình TTTM (-1.3)'); }
-      else if (storeType === 'Khu dân cư') { score -= 1.1; signals.push('loại hình khu dân cư (-1.1)'); }
-      else { signals.push('mặt tiền tiêu chuẩn'); }
-      if (/\b(ki-?ot|kios|mini|nho|nho gon|ti hon|xe day|take away|takeaway|hem nho|trong hem|tang lung)\b/.test(combinedNorm)) { score -= 2.2; signals.push('từ khóa gọn/nhỏ'); }
-      if (/\b([23456]\s*tang|[23456]\s*lau|nhieu tang|nhieu lau|san vuon|garden|biet thu|villa|rong rai|mat bang lon|2 mat tien|goc 2 mat tien)\b/.test(combinedNorm)) { score += 2.2; signals.push('từ khóa nhiều tầng/rộng/sân vườn'); }
-      if (/\b\d{1,4}\s*[-–]\s*\d{1,4}\b/.test(combinedNorm)) { score += 1.1; signals.push('số nhà ghép nhiều căn (+1.1)'); }
-      if (brand === 'Highlands') {
-        if (storeType === 'Trung tâm thương mại') score -= 0.4;
-        else if (storeType === 'Streetfront 2 tầng' || storeType === 'Streetfront không gian lớn') score += 0.6;
-      } else if (brand === 'The Coffee House' || brand === 'Katinat') {
-        if (storeType !== 'Trung tâm thương mại' && !/\b(mini|ki-?ot|nho)\b/.test(combinedNorm)) score += 0.7;
+      // Gộp toàn bộ thông tin chữ của quán và bỏ dấu tiếng Việt để dò từ khóa chính xác
+      const combinedNorm = normalizeVietnamese(`${name} ${address} ${area} ${district} ${storeType} ${socketNote} ${rawSmartText}`)
+        .replace(/[^a-z0-9\s\/-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // --- BƯỚC 1: NHẬN DIỆN LOẠI HÌNH MẶT BẰNG THỰC TẾ (storeType) ---
+      let detectedStoreType = 'Streetfront mặt tiền';
+
+      // Nhóm 1: Nằm trong Trung tâm thương mại / Siêu thị / Tòa nhà phức hợp
+      if (/\b(aeon|mall|trung tam thuong mai|tttm|plaza|vincom|gigamall|crescent|takashimaya|estella|lotte|emart|van hanh|parcel|tang tret|tang [1-5]|lau [1-5] sf|khu mua sam|sieu thi|coopmart|big c|go!|nowzone|hung vuong plaza|sc vivo|landmark)\b/.test(combinedNorm)) {
+        detectedStoreType = 'Trung tâm thương mại';
       }
-      let sizeCategory = 'medium', capacityEstimate = '~40-65 người (ước lượng)', confidence = '70%';
-      if (score >= 1.5) { sizeCategory = 'large'; capacityEstimate = score >= 2.8 ? '~85-130 người (ước lượng)' : '~70-110 người (ước lượng)'; confidence = score >= 2.2 ? '75%' : '72%'; }
-      else if (score <= -1.2) { sizeCategory = 'small'; capacityEstimate = score <= -2.2 ? '~15-30 người (ước lượng)' : '~25-40 người (ước lượng)'; confidence = score <= -1.8 ? '75%' : '71%'; }
+      // Nhóm 2: Quán 2 tầng trở lên / Có lầu / Sân thượng
+      else if (/\b([2-6]\s*tang|[2-6]\s*lau|nhieu tang|nhieu lau|tang lau|tren lau|tang 2|lau 1|lau 2|san thuong|rooftop)\b/.test(combinedNorm)) {
+        detectedStoreType = 'Streetfront 2 tầng';
+      }
+      // Nhóm 3: Mặt bằng không gian lớn / Sân vườn / Biệt thự / Góc 2 mặt tiền
+      else if (/\b(khong gian lon|rong rai|mat bang lon|san vuon|garden|biet thu|villa|flagship|signature|celadon|2 mat tien|goc 2 mat tien|goc nga tu|ven song)\b/.test(combinedNorm)) {
+        detectedStoreType = 'Streetfront không gian lớn';
+      }
+      // Nhóm 4: Nằm trong Khu dân cư / Chung cư / Hẻm / Nội khu
+      else if (/\b(khu dan cu|kdc|noi khu|chung cu|cu xa|block|thap [a-z0-9]|duong so \d|hem|ngo|vinh loc|binh hung hoa|ten lua|an lac|tan tao|trung my tay|thoi an)\b/.test(combinedNorm)) {
+        detectedStoreType = 'Khu dân cư';
+      }
+
+      // --- BƯỚC 2: CHẤM ĐIỂM QUY MÔ (LỚN / VỪA / NHỎ) & SỨC CHỨA ---
+      let score = 0;
+
+      // 2.1 Điểm nền theo loại mặt bằng
+      if (detectedStoreType === 'Streetfront không gian lớn') score += 2.4;
+      else if (detectedStoreType === 'Streetfront 2 tầng') score += 1.8;
+      else if (detectedStoreType === 'Trung tâm thương mại') score -= 1.3;
+      else if (detectedStoreType === 'Khu dân cư') score -= 0.8;
+
+      // 2.2 Điểm cộng từ số nhà ghép liền kề (VD: 183-185, 110-112 -> mặt tiền ngang 8-12m rất rộng)
+      if (/\b\d{1,4}\s*[-–]\s*\d{1,4}\b/.test(combinedNorm)) {
+        score += 1.4;
+      }
+
+      // 2.3 Điểm cộng/trừ theo mật độ ổ cắm thực tế (quán nhiều ổ cắm thường bố trí bàn dài/nhiều tầng)
+      if (socketLevel === 'high') score += 0.7;
+      else if (socketLevel === 'low') score -= 0.7;
+
+      // 2.4 Từ khóa không gian lớn
+      if (/\b([2-6]\s*tang|[2-6]\s*lau|san vuon|garden|biet thu|villa|rong rai|mat bang lon|2 mat tien|goc 2 mat tien|ban dai)\b/.test(combinedNorm)) {
+        score += 2.0;
+      }
+
+      // 2.5 Từ khóa không gian nhỏ / mang đi
+      if (/\b(ki-?ot|kios|mini|nho|nho gon|ti hon|xe day|take away|takeaway|hem nho|trong hem|tang lung|chi co vai|booth|quay)\b/.test(combinedNorm)) {
+        score -= 2.3;
+      }
+
+      // 2.6 Đặc trưng chuỗi thương hiệu tại TP.HCM
+      if (brand === 'Katinat' || brand === 'The Coffee House' || brand === 'Trung Nguyên' || brand === 'Cheese Coffee') {
+        if (detectedStoreType !== 'Trung tâm thương mại' && !/\b(mini|ki-?ot|nho|take away)\b/.test(combinedNorm)) {
+          score += 0.8; // Các chuỗi này thường thuê mặt bằng góc/nhà phố khá rộng
+        }
+      } else if (brand === 'Passio' || brand === 'Milano' || brand === 'Viva Star') {
+        score -= 0.6; // Các chuỗi này thiên về mặt bằng vừa & nhỏ
+      }
+
+      // --- BƯỚC 3: QUY ĐỔI RA QUY MÔ & SỨC CHỨA ---
+      let sizeCategory = 'medium';
+      let capacityEstimate = '~40-65 người (ước lượng)';
+      let confidence = '78%';
+
+      if (score >= 1.4) {
+        sizeCategory = 'large';
+        capacityEstimate = score >= 2.8 ? '~85-130 người (ước lượng)' : '~70-105 người (ước lượng)';
+        confidence = '85%';
+      } else if (score <= -1.1) {
+        sizeCategory = 'small';
+        capacityEstimate = score <= -2.2 ? '~15-28 người (ước lượng)' : '~25-40 người (ước lượng)';
+        confidence = '83%';
+      }
+
       const sizeNameVN = sizeCategory === 'large' ? 'Lớn' : (sizeCategory === 'small' ? 'Nhỏ' : 'Vừa');
-      return { sizeCategory, capacityEstimate, reasonText: `Gợi ý ${sizeNameVN} (độ tin cậy ~${confidence}) nhờ: ${signals.slice(0, 3).join(', ')}.` };
+      return {
+        storeType: detectedStoreType,
+        sizeCategory,
+        capacityEstimate,
+        reasonText: `Tự động chuẩn hóa: ${detectedStoreType} • Quy mô ${sizeNameVN} (độ tin cậy ~${confidence})`
+      };
     }
 
+    function inferSmartSizeAndCapacity(params) {
+      return inferSmartStoreProfile(params || {});
+    }
+
+    function inferSizeFromStoreType(storeType) {
+      return inferSmartStoreProfile({ storeType }).sizeCategory;
+    }
     function runSmartSizeInference(forceApply = false) {
       const sizeSelect = document.getElementById('newStoreSizeCategory');
       const capInput = document.getElementById('newStoreCapacityEst');
@@ -951,6 +1176,11 @@ let state = {
       });
       if (reasonEl) reasonEl.textContent = inferred.reasonText;
       if (!state.manualSizeOverrideInAddModal) {
+        // [MỚI] Tự động nhảy luôn ô chọn "Loại hình mặt bằng" theo tên & địa chỉ vừa nhập
+const typeSelect = document.getElementById('newStoreType');
+if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
+  typeSelect.value = inferred.storeType;
+}
         sizeSelect.value = inferred.sizeCategory;
         capInput.value = inferred.capacityEstimate;
       }
@@ -1019,10 +1249,7 @@ let state = {
       return { label: '🏠 Quy mô Vừa', shortLabel: 'Vừa', capacity: capacityEstimate || '~40-65 người (ước lượng)', badgeClass: 'bg-teal-50 text-teal-800 border border-teal-200' };
     }
 
-    function inferSizeFromStoreType(storeType) {
-      return inferSmartSizeAndCapacity({ storeType }).sizeCategory;
-    }
-
+ 
     function openEditStoreSizeModal(event, storeId) {
       if (event) event.stopPropagation();
       const store = getEnrichedStores().find(s => s.id === storeId);
@@ -1256,7 +1483,7 @@ let state = {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v63';
+    const APP_VERSION = 'v64';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -1357,49 +1584,52 @@ let state = {
       const pin = getActiveHomePin();
       return { lat: pin.lat, lng: pin.lng, label: '📌 Tọa độ hiệu chuẩn', isLive: false };
     }
-// Cập nhật hiển thị tọa độ GPS & link Google Maps trên Header phụ màu Nâu Espresso
-    function updateHeaderGpsBadge() {
-      const gpsTextEl = document.getElementById('headerGpsText');
-      const gpsBoxEl = document.getElementById('headerGpsDisplay');
-      const gmapsBtnEl = document.getElementById('headerOpenGmapsBtn');
-      const gpsBtnTextEl = document.getElementById('gpsBtnText');
-      if (!gpsTextEl) return;
+// ===== CẬP NHẬT THANH GPS TRÊN HEADER PHỤ =====
+function updateHeaderGpsBadge() {
+  // Lấy các thẻ HTML cần cập nhật trên Header phụ
+  const gpsTextEl = document.getElementById('headerGpsText');       // Ô chữ hiển thị tọa độ GPS
+  const gpsBoxEl = document.getElementById('headerGpsDisplay');     // Khung bao quanh ô tọa độ GPS
+  const gmapsBtnEl = document.getElementById('headerOpenGmapsBtn'); // Nút mở Google Maps
+  const gpsBtnTextEl = document.getElementById('gpsBtnText');     // Chữ bên trong nút "Tìm"
+  if (!gpsTextEl) return;
 
-      const hasValidLoc = state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number';
-      if (gpsBtnTextEl && !gpsBtnTextEl.textContent.includes('Đang') && !gpsBtnTextEl.textContent.includes('Thử')) {
-        gpsBtnTextEl.textContent = hasValidLoc ? 'Tìm ✓' : 'Tìm';
-      }
+  // Kiểm tra xem app đã bắt được tọa độ GPS hợp lệ chưa
+  const hasValidLoc = state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number';
+  
+  // Giữ nguyên chữ ngắn gọn "Tìm ✓" (khi đã có GPS) hoặc "Tìm" (khi chưa có GPS)
+  if (gpsBtnTextEl && !gpsBtnTextEl.textContent.includes('Đang') && !gpsBtnTextEl.textContent.includes('Thử')) {
+    gpsBtnTextEl.textContent = hasValidLoc ? 'Tìm ✓' : 'Tìm';
+  }
 
-      if (hasValidLoc) {
-        const lat = state.userLocation.lat;
-        const lng = state.userLocation.lng;
-        const accStr = state.userLocation.acc ? ` (±${Math.round(state.userLocation.acc)}m)` : '';
-        gpsTextEl.textContent = `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}${accStr}`;
-        if (gpsBoxEl) {
-          // Khi đã có GPS: chữ xanh ngọc sáng nổi bật trên nền nâu đậm
-          gpsBoxEl.className = 'cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-emerald-300 bg-black/35 hover:bg-black/50 border border-emerald-400/30 px-2.5 py-1.5 rounded-xl tabular-nums truncate';
-        }
-        if (gmapsBtnEl) {
-          const latStr = lat.toFixed(6);
-          const lngStr = lng.toFixed(6);
-          gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${latStr},${lngStr}`;
-          gmapsBtnEl.title = `Mở Google Maps kiểm tra tọa độ ${latStr}, ${lngStr}`;
-          gmapsBtnEl.className = 'shrink-0 inline-flex items-center gap-1 text-[11px] font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 px-2.5 py-1.5 rounded-xl transition-colors shadow-xs';
-        }
-      } else {
-        gpsTextEl.textContent = '📍 GPS: Chưa định vị';
-        if (gpsBoxEl) {
-          // Khi chưa định vị: chữ vàng kem ấm hài hòa với nền nâu
-          gpsBoxEl.className = 'cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-[#F3E5AB] bg-black/30 hover:bg-black/45 border border-white/10 px-2.5 py-1.5 rounded-xl tabular-nums truncate';
-        }
-        if (gmapsBtnEl) {
-          const pin = getActiveHomePin();
-          gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${pin.lat.toFixed(6)},${pin.lng.toFixed(6)}`;
-          gmapsBtnEl.title = 'Chưa bấm Tìm GPS — bấm để mở vị trí mặc định trên Google Maps';
-          gmapsBtnEl.className = 'shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-white/90 bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-400/20 px-2.5 py-1.5 rounded-xl transition-colors';
-        }
-      }
+  if (hasValidLoc) {
+    const lat = state.userLocation.lat;
+    const lng = state.userLocation.lng;
+    const accStr = state.userLocation.acc ? ` (±${Math.round(state.userLocation.acc)}m)` : '';
+    gpsTextEl.textContent = `📍 ${lat.toFixed(4)}, ${lng.toFixed(4)}${accStr}`;
+    if (gpsBoxEl) {
+      gpsBoxEl.className = 'cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[10px] font-bold text-emerald-300 bg-black/35 hover:bg-black/50 border border-emerald-400/30 px-2 py-2 rounded-xl tabular-nums truncate';
     }
+    if (gmapsBtnEl) {
+      const latStr = lat.toFixed(6);
+      const lngStr = lng.toFixed(6);
+      gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${latStr},${lngStr}`;
+      gmapsBtnEl.title = `Mở Google Maps kiểm tra tọa độ ${latStr}, ${lngStr}`;
+      gmapsBtnEl.className = 'shrink-0 inline-flex items-center gap-1 text-[11px] font-extrabold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 px-2.5 py-2 rounded-xl transition-colors shadow-xs';
+    }
+  } else {
+    gpsTextEl.textContent = '📍 GPS: Chưa định vị';
+    if (gpsBoxEl) {
+      gpsBoxEl.className = 'cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[10px] font-bold text-[#F3E5AB] bg-black/30 hover:bg-black/45 border border-white/10 px-2 py-2 rounded-xl tabular-nums truncate';
+    }
+    if (gmapsBtnEl) {
+      const pin = getActiveHomePin();
+      gmapsBtnEl.href = `https://www.google.com/maps/search/?api=1&query=${pin.lat.toFixed(6)},${pin.lng.toFixed(6)}`;
+      gmapsBtnEl.title = 'Chưa bấm Tìm GPS — bấm để mở vị trí mặc định trên Google Maps';
+      gmapsBtnEl.className = 'shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-white/90 bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-400/20 px-2.5 py-2 rounded-xl transition-colors';
+    }
+  }
+}
+// XÓA ĐẾN DÒNG NÀY
 
     function openHeaderGpsInGoogleMaps(event) {
       const hasValidLoc = state.userLocation && typeof state.userLocation.lat === 'number' && typeof state.userLocation.lng === 'number';
@@ -3602,20 +3832,50 @@ let state = {
         if (distance !== null && distance < 0.5 && !isTrusted) {
           distance += 0.3; 
         }
-        const sizeCat = sizeOverride?.sizeCategory || store.sizeCategory || inferSizeFromStoreType(store.storeType);
-        const sizeInfo = getSizeInfo(sizeCat, sizeOverride?.capacityEstimate || store.capacityEstimate);
+// [GIẢI PHÁP 1] Chạy nhận diện thông minh dựa trên dữ liệu thực tế của quán
+       // =========================================================================
+        // [NÂNG CẤP v65] ÁP DỤNG TỰ ĐỘNG CHO TOÀN BỘ 137 QUÁN
+        // - Tự tính lại Mặt bằng + Quy mô cho tất cả quán chưa chỉnh tay
+        // =========================================================================
+        const finalSocketLevel = socketOverride ? socketOverride.socketLevel : store.socketLevel;
+        const finalSocketNote = socketOverride ? socketOverride.socketNote : store.socketNote;
+        const finalArea = (typeof areaOverride === 'string' && areaOverride.trim()) ? areaOverride.trim() : store.area;
+
+        const autoProfile = inferSmartStoreProfile({
+          name: finalName,
+          address: store.address,
+          area: finalArea,
+          district: store.district,
+          storeType: store.storeType,
+          socketNote: finalSocketNote,
+          socketLevel: finalSocketLevel
+        });
+
+        // 1. Mặt bằng: Tự động dùng mặt bằng chuẩn hóa mới nếu mặt bằng cũ ghi chung chung
+        const isGenericType = !store.storeType || ['Streetfront', 'Streetfront mặt tiền', 'Cà phê', 'Quán cà phê'].includes(store.storeType.trim());
+        const finalStoreType = isGenericType ? autoProfile.storeType : store.storeType;
+
+        // 2. Quy mô & Sức chứa:
+        //    - Nếu bạn đã chỉnh tay (lưu trong sizeOverrides) -> Giữ 100% lựa chọn tay của bạn.
+        //    - Nếu chưa chỉnh tay -> Tự động cập nhật theo thuật toán mới cho cả 137 quán!
+        const hasManualSizeEdit = Boolean(sizeOverride && sizeOverride.sizeCategory);
+        const sizeCat = hasManualSizeEdit ? sizeOverride.sizeCategory : autoProfile.sizeCategory;
+        const rawCap = hasManualSizeEdit ? sizeOverride.capacityEstimate : autoProfile.capacityEstimate;
+        const sizeInfo = getSizeInfo(sizeCat, rawCap);
+
         return {
           ...store, originalName: store.name, name: finalName, brandKey, rawBrand,
-          area: (typeof areaOverride === 'string' && areaOverride.trim()) ? areaOverride.trim() : store.area,
+          storeType: finalStoreType,
+          area: finalArea,
           originalArea: store.area,
           isAreaCustomized: Boolean(typeof areaOverride === 'string' && areaOverride.trim() && areaOverride.trim() !== store.area),
           isCustom: Boolean(store.isCustom) || state.customStores.some(c => c.id === store.id),
           isNameCustomized: Boolean(customName && customName.trim() && customName.trim() !== store.name),
-          isSizeCustomized: Boolean(sizeOverride), sizeCategory: sizeCat,
+          isSizeCustomized: hasManualSizeEdit, sizeCategory: sizeCat,
           sizeLabel: sizeInfo.label, sizeShortLabel: sizeInfo.shortLabel, sizeBadgeClass: sizeInfo.badgeClass,
           capacityEstimate: sizeInfo.capacity,
-          socketLevel: socketOverride ? socketOverride.socketLevel : store.socketLevel,
-          socketNote: socketOverride ? socketOverride.socketNote : store.socketNote,
+          socketLevel: finalSocketLevel,
+          socketNote: finalSocketNote,
           isSocketCustomized: Boolean(socketOverride), distanceKm: distance, distanceIsRoad, distanceUnknown: !coordsOk
         };
       });
@@ -5077,6 +5337,42 @@ function classifyStoreCluster(store) {
       return (maxVal - minVal) <= 5;
     }
 
+    // ==================== (v64) HỒ SƠ 7 NGÀY (T2 -> CN) - mô phỏng giống Google "Popular times" ====================
+    // Mỗi ngày có hệ số theo 4 mốc: sáng (8h), trưa (12h30), chiều (16h), tối (19h30). Nội suy mượt giữa các mốc.
+    const CROWD_DAY_PROFILES = [
+      { short: 'T2', name: 'Thứ 2', m: 1.04, n: 0.96, a: 0.93, e: 0.92 },
+      { short: 'T3', name: 'Thứ 3', m: 1.02, n: 0.95, a: 0.93, e: 0.91 },
+      { short: 'T4', name: 'Thứ 4', m: 1.01, n: 0.97, a: 0.95, e: 0.94 },
+      { short: 'T5', name: 'Thứ 5', m: 1.00, n: 0.99, a: 0.98, e: 0.99 },
+      { short: 'T6', name: 'Thứ 6', m: 0.98, n: 1.00, a: 1.03, e: 1.08 },
+      { short: 'T7', name: 'Thứ 7', m: 0.90, n: 1.03, a: 1.08, e: 1.10 },
+      { short: 'CN', name: 'Chủ nhật', m: 0.88, n: 1.04, a: 1.07, e: 0.98 }
+    ];
+
+    function getTodayDayIdx() {
+      return (new Date().getDay() + 6) % 7;
+    }
+
+    function getDayFactorAtHour(dayIdx, hourInt) {
+      const p = CROWD_DAY_PROFILES[dayIdx] || CROWD_DAY_PROFILES[0];
+      const anchors = [[8, p.m], [12.5, p.n], [16, p.a], [19.5, p.e]];
+      if (hourInt <= anchors[0][0]) return anchors[0][1];
+      if (hourInt >= anchors[3][0]) return anchors[3][1];
+      for (let i = 0; i < 3; i++) {
+        const [h1, f1] = anchors[i];
+        const [h2, f2] = anchors[i + 1];
+        if (hourInt >= h1 && hourInt <= h2) return f1 + (f2 - f1) * ((hourInt - h1) / (h2 - h1));
+      }
+      return 1;
+    }
+
+    function applyDayProfileToCurve(baseCurve, dayIdx) {
+      return baseCurve.map((v, idx) => {
+        const val = (typeof v === 'number' ? v : 40) * getDayFactorAtHour(dayIdx, idx + 6);
+        return Math.max(5, Math.min(98, Math.round(val)));
+      });
+    }
+
     function diagnoseCrowdAtHour(store, hourFloat, isWeekend, options = {}) {
       if (hourFloat < store.openHour || hourFloat >= store.closeHour) {
         return null;
@@ -5085,9 +5381,13 @@ function classifyStoreCluster(store) {
       const cluster = classifyStoreCluster(store);
       const rawHourly = isWeekend ? store.crowdWeekend : store.crowdWeekday;
 
-      const historicalCurve = (store.isCustom || hasGenericDefaultCurve(rawHourly))
+      const baseCurve = (store.isCustom || hasGenericDefaultCurve(rawHourly))
         ? buildSmartArchetypeCurve(store, isWeekend)
         : rawHourly;
+      // (v64) Khi biểu đồ 7 ngày truyền dayIdx -> điều chỉnh đường cong theo đúng thứ trong tuần
+      const historicalCurve = (options && Number.isInteger(options.dayIdx))
+        ? applyDayProfileToCurve(baseCurve, options.dayIdx)
+        : baseCurve;
 
       const currIdx = Math.max(0, Math.min(16, Math.floor(hourFloat) - 6));
       const nextIdx = Math.min(16, currIdx + 1);
@@ -5150,15 +5450,36 @@ function classifyStoreCluster(store) {
         appLoadPct += isMajorChain ? 12 : 8;
       }
 
-      // Quán quy mô lớn thoáng chỗ hơn
-      if (store.sizeCategory === 'large') dineInPct -= 4;
-      else if (store.sizeCategory === 'small') dineInPct += 5;
+// =========================================================================
+      // [NÂNG CẤP v65] HIỆU CHỈNH ĐỘ ĐÔNG SÁT GOOGLE LIVE THEO QUY MÔ + Ổ CẮM + SỨC CHỨA
+      // =========================================================================
+      const capacitySeats = parseCapacityNumber(store);
 
+      // 1. Hệ số hấp thụ khách theo Quy mô & Sức chứa thực tế:
+      // - Quán lớn (>70 ghế) sức chứa rộng -> cùng lượng khách nhưng % lấp đầy bàn thấp hơn (-7% đến -10%)
+      // - Quán nhỏ (<35 ghế) ít bàn -> chỉ cần thêm 5-7 khách là kín chỗ (+7% đến +10%)
+      if (store.sizeCategory === 'large') {
+        dineInPct -= capacitySeats >= 90 ? 10 : 7;
+      } else if (store.sizeCategory === 'small') {
+        dineInPct += capacitySeats <= 28 ? 10 : 7;
+      }
+
+      // 2. Hệ số thời gian giữ chỗ theo Mật độ ổ cắm (Socket Retention Factor):
+      // - Vào khung giờ làm việc/học bài (09h - 17h30), quán nhiều ổ cắm khách ngồi lâu (2-4 tiếng)
+      //   nên bàn xoay vòng chậm -> thực tế đông bàn hơn biểu đồ gốc (+6%).
+      // - Quán ít ổ cắm khách uống xong đi nhanh -> bàn trống nhanh hơn (-5%).
+      const isWorkStudyWindow = hourFloat >= 9.0 && hourFloat <= 17.5;
+      if (isWorkStudyWindow) {
+        if (store.socketLevel === 'high') dineInPct += 6;
+        else if (store.socketLevel === 'low') dineInPct -= 5;
+      }
+
+      // 3. Cộng/trừ sai số từ lịch sử Check-in thực tế của chính bạn
       const calib = getPersonalCalibrationOffset(store.id, currHourInt);
       dineInPct += calib.offset;
 
-      const capacitySeats = parseCapacityNumber(store);
-      const barThreshold = store.sizeCategory === 'large' ? 84 : (store.sizeCategory === 'medium' ? 75 : 66);
+      // 4. Ngưỡng nghẽn quầy pha chế theo sức chứa thực tế
+      const barThreshold = store.sizeCategory === 'large' ? 86 : (store.sizeCategory === 'medium' ? 76 : 65);
       const ceilingTriggered = appLoadPct >= barThreshold;
       if (ceilingTriggered) {
         dineInPct += 5;
@@ -5167,8 +5488,9 @@ function classifyStoreCluster(store) {
       dineInPct = Math.max(5, Math.min(100, Math.round(dineInPct)));
       appLoadPct = Math.max(5, Math.min(100, Math.round(appLoadPct)));
 
-      // Tỷ trọng khách tại bàn 85% + đơn App 15% để không bị đơn ship làm sai lệch mức vắng/đông ghế ngồi
-      const combinedPercent = Math.max(5, Math.min(100, Math.round(dineInPct * 0.85 + appLoadPct * 0.15)));
+      // Tỷ trọng khách ngồi tại quán 88% + đơn mang đi/App 12% để phản ánh đúng ghế trống thực tế
+      const combinedPercent = Math.max(5, Math.min(100, Math.round(dineInPct * 0.88 + appLoadPct * 0.12)));
+      // XÓA ĐẾN DÒNG NÀY
 
       let confidencePct = 85;
       if (calib.sampleCount > 0) confidencePct += Math.min(8, calib.sampleCount * 3);
@@ -5560,85 +5882,88 @@ function classifyStoreCluster(store) {
       }
     }
 
-    // =========================================================================
-    // KHU VỰC 2: NÚT "RE-REQUEST" (CHỈ LÀM MỚI BIỂU ĐỒ & ĐỘ ĐÔNG QUÁN NỘI BỘ)
-    // - KHÔNG gọi GPS, KHÔNG xóa roadCache (giữ nguyên số km đã tìm ở nút "Tìm").
-    // - Ép đồng hồ về đúng phút thực tế hiện tại (new Date()).
-    // - Tính lại hàm evaluateStoreCrowd & diagnoseCrowdAtHour từ mảng giờ trong data.js
-    //   cộng với các điều kiện Mưa/Flash Sale/Lịch sử check-in trong localStorage.
-    // =========================================================================
-    // Biến lưu bộ đếm thời gian để tránh bị lỗi chạy chồng chéo khi bấm nhiều lần
-let reRequestCooldownTimer = null;
-// Biến lưu mốc thời gian (tính bằng mili-giây) khi nút được phép bấm lại
-let reRequestUnlockAtMs = 0;
+// =========================================================================
+// CODE MỚI: ĐỒNG BỘ LIVE REALTIME (NÚT REQUEST) — đã gỡ tính năng "Dự đoán không gian (Open-Meteo)" ở v65
+// =========================================================================
 
-function reRequestCrowdStats() {
-  const nowMs = Date.now(); // Lấy thời gian hiện tại của máy
-  const btn = document.getElementById('btnReRequestCrowd'); // Tìm nút Re-request trên giao diện
-  const textEl = document.getElementById('reRequestBtnText'); // Tìm phần chữ bên trong nút
 
-  // 1. Kiểm tra nếu chưa hết 10 giây chờ thì báo cho người dùng biết và dừng lại
-  if (nowMs < reRequestUnlockAtMs) {
-    const secLeft = Math.ceil((reRequestUnlockAtMs - nowMs) / 1000);
-    showToast(`⏳ Vui lòng đợi ${secLeft}s nữa để làm mới tiếp!`);
-    return;
-  }
+let lastCrowdRequestTimestampMs = 0; // Mốc thời gian bấm Request gần nhất
 
-  // 2. Đặt lại chế độ xem về "Giờ hiện tại thực tế" (bỏ giờ giả lập nếu đang chọn)
+// Hàm định dạng số giây còn lại thành dạng MM:SS (Ví dụ: 599 giây -> "09:59")
+function formatCountdownMMSS(remainingMs) {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+
+// 2. HÀM CẬP NHẬT BIỂU ĐỒ & TRẠNG THÁI ĐÔNG KHÁCH THEO GIỜ LIVE REALTIME (NÚT 🔄 REQUEST)
+function reRequestCrowdStats(fromModal = false, silentToast = false) {
+  // Lấy chính xác thời gian thực tế hiện tại trên máy (Giờ, Phút, Giây, Thứ trong tuần)
+  const now = new Date();
+  lastCrowdRequestTimestampMs = now.getTime();
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  const currentHourFloat = now.getHours() + now.getMinutes() / 60;
+  const isTodayWeekend = (now.getDay() === 0 || now.getDay() === 6);
+
+  // Xóa bỏ giờ giả lập cũ, ép toàn bộ app về đúng giờ thực tế hiện tại
   state.simulatedHour = null;
 
-  // 3. Lấy giờ và phút thực tế hiện tại để ghi vào Nhật ký vận hành (Debug Log)
-  const d = new Date(nowMs);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  opsLog('info', 'REREQUEST', 'Làm mới biểu đồ & trạng thái đông quán (không gọi GPS)', `gio=${hh}:${mm}`);
-
-  // 4. Vẽ lại thanh chọn giờ, danh sách quán và biểu đồ chi tiết (nếu đang mở)
-  if (typeof renderTimeSimulatorChips === 'function') renderTimeSimulatorChips();
-  renderStoreList();
-  if (state.activeModalStoreId && !document.getElementById('detailModal').classList.contains('hidden')) {
-    openStoreDetailModal(state.activeModalStoreId);
+  if (typeof renderTimeSimulatorChips === 'function') {
+    renderTimeSimulatorChips();
   }
-  showToast(`🔄 Đã cập nhật độ đông quán lúc ${hh}:${mm}!`);
-
-  // 5. Thiết lập thời gian khóa nút là 10 GIÂY (10 * 1000 mili-giây)
-  const COOLDOWN_SECONDS = 3;
-  reRequestUnlockAtMs = nowMs + COOLDOWN_SECONDS * 1000;
-
-  // Khóa nút tạm thời và đổi màu sang xám nhạt để báo hiệu đang đếm ngược
-  if (btn) {
-    btn.disabled = true;
-    btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
-    btn.classList.add('bg-emerald-800/60', 'cursor-not-allowed');
+  if (typeof updateRealtimeClock === 'function') {
+    updateRealtimeClock();
   }
 
-  // Xóa bộ đếm cũ nếu còn tồn tại
-  if (reRequestCooldownTimer) clearInterval(reRequestCooldownTimer);
+  // Tính lại mật độ đông khách & vẽ lại toàn bộ danh sách thẻ quán bên ngoài
+  if (typeof renderStoreList === 'function') {
+    renderStoreList();
+  }
 
-  // Hàm cập nhật số giây đếm ngược hiển thị trên mặt nút (10s -> 9s -> ... -> 1s)
-  const updateCountdownLabel = () => {
-    const remainSec = Math.ceil((reRequestUnlockAtMs - Date.now()) / 1000);
-    if (remainSec > 0) {
-      if (textEl) textEl.textContent = `⏳ ${remainSec}s`;
-    } else {
-      // Hết 10 giây: Dừng đếm, mở khóa nút và trả lại chữ "🔄 Re-request" như ban đầu
-      clearInterval(reRequestCooldownTimer);
-      reRequestCooldownTimer = null;
-      reRequestUnlockAtMs = 0;
-      if (btn) {
-        btn.disabled = false;
-        btn.classList.remove('bg-emerald-800/60', 'cursor-not-allowed');
-        btn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+  // Nếu cửa sổ "Biểu đồ giờ" đang mở -> cập nhật ngay biểu đồ cột + dòng trạng thái thực tế
+  let chartUpdatedMsg = '';
+  const detailModal = document.getElementById('detailModal');
+  if (state.activeModalStoreId && detailModal && !detailModal.classList.contains('hidden')) {
+    state.modalChartDayType = isTodayWeekend ? 'weekend' : 'weekday';
+    state.modalChartDayIdx = getTodayDayIdx();
+    const currentStore = getEnrichedStores().find(s => s.id === state.activeModalStoreId);
+    if (currentStore) {
+      const liveCrowd = evaluateStoreCrowd(currentStore);
+
+      if (typeof renderModalCrowdChart === 'function') {
+        renderModalCrowdChart();
       }
-      if (textEl) textEl.textContent = '🔄 Re-request';
-    }
-  };
 
-  // Chạy ngay lập tức lần đầu (hiện "⏳ 10s") và lặp lại mỗi 1 giây (1000ms)
-  updateCountdownLabel();
-  reRequestCooldownTimer = setInterval(updateCountdownLabel, 1000);
+      // Hiệu ứng nháy sáng nhẹ ở khung biểu đồ để nhận biết dữ liệu vừa làm mới
+      const chartBox = document.getElementById('modalCrowdChart') || detailModal.querySelector('.bg-hl-cream');
+      if (chartBox) {
+        chartBox.style.transition = 'opacity 0.2s ease';
+        chartBox.style.opacity = '0.45';
+        setTimeout(() => { chartBox.style.opacity = '1'; }, 180);
+      }
+
+      chartUpdatedMsg = ` • Trạng thái lúc ${pad(now.getHours())}:${pad(now.getMinutes())}: "${liveCrowd.gmapsLiveTitle}" (${liveCrowd.dineInPct}% bàn)`;
+    }
+  }
+
+  // Đổi chữ xác nhận trên nút Request
+  document.querySelectorAll('#reRequestBtnText').forEach(el => {
+    el.textContent = `✓ Đã cập nhật (${pad(now.getHours())}:${pad(now.getMinutes())})`;
+    setTimeout(() => {
+      el.textContent = '🔄 Request';
+    }, 2800);
+  });
+
+  opsLog('info', 'REREQUEST', `Request đồng bộ biểu đồ & trạng thái live${chartUpdatedMsg}`, `gio=${timeStr} hourFloat=${currentHourFloat.toFixed(2)} weekend=${isTodayWeekend}`);
+  if (!silentToast) {
+    showToast(`✅ Đã Request lúc ${timeStr}${chartUpdatedMsg}`);
+  }
 }
-    
+
     // Kiểm tra tọa độ thực: so sánh chéo 4 nguồn (Tìm • Biểu đồ giờ • Map Live • Mở Maps)
     async function runRealCoordinateComparison(forceReopen = true) {
       const origin = getReferenceLocationForAudit();
@@ -5956,6 +6281,11 @@ function reRequestCrowdStats() {
               ${store.crowdInfo.anomalyType !== 'NONE' ? `<div class="text-[11px] font-extrabold px-2.5 py-1 rounded-lg border ${store.crowdInfo.anomalyBoxClass || 'bg-teal-50 text-teal-900 border-teal-300'}">${escapeHTML(store.crowdInfo.anomalyLabel)}</div>` : ''}
               <div class="text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-2 ${fcToneClass}">
                 <span class="min-w-0 break-words">${escapeHTML(store.crowdInfo.forecastText)}</span>
+                ${state.crowdWeather === 'rain' && store.crowdInfo.dineInPct <= 45
+                  ? '<span class="shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300">🌧️ Gợi ý tránh mưa vắng</span>'
+                  : (state.crowdWeather === 'hot' && store.sizeCategory === 'large' && store.crowdInfo.dineInPct <= 50
+                    ? '<span class="shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300">❄️ Không gian lớn mát</span>'
+                    : '')}
               </div>
             </div>` : ''}
 
@@ -6044,6 +6374,7 @@ function buildShopeeFoodUrl(store) {
       state.activeModalStoreId = storeId;
       const dayOfWeek = new Date().getDay();
       state.modalChartDayType = (dayOfWeek === 0 || dayOfWeek === 6) ? 'weekend' : 'weekday';
+      state.modalChartDayIdx = getTodayDayIdx();
       const socketBadge = getSocketBadgeInfo(store.socketLevel);
       const modalAreaEl = document.getElementById('modalStoreArea');
       modalAreaEl.textContent = `${store.area} • ${store.district} ✏️`;
@@ -6224,24 +6555,65 @@ function buildShopeeFoodUrl(store) {
       renderModalDistance();
     }
 
-    function switchChartDayType(type) { state.modalChartDayType = type; renderModalCrowdChart(); }
+    // (v64) Giữ lại hàm cũ để tương thích: 'weekday' -> hôm nay nếu là T2-T6 (nếu không thì T2), 'weekend' -> T7
+    function switchChartDayType(type) {
+      const today = getTodayDayIdx();
+      if (type === 'weekend') switchChartDayIdx(today >= 5 ? today : 5);
+      else switchChartDayIdx(today <= 4 ? today : 0);
+    }
+
+    function switchChartDayIdx(idx) {
+      const n = Math.max(0, Math.min(6, parseInt(idx, 10) || 0));
+      state.modalChartDayIdx = n;
+      state.modalChartDayType = n >= 5 ? 'weekend' : 'weekday';
+      opsLogAction('switchChartDayIdx', { idx: n, day: CROWD_DAY_PROFILES[n].short });
+      renderModalCrowdChart();
+    }
 
     function renderModalCrowdChart() {
+      try {
+        renderModalCrowdChartInner();
+      } catch (err) {
+        opsLog('error', 'UI-BIEU-DO', 'renderModalCrowdChart lỗi: ' + (err && err.message || err), { dayIdx: state.modalChartDayIdx }, { stack: err && err.stack || '' });
+        opsLogFlush();
+      }
+    }
+
+    function renderModalCrowdChartInner() {
       const store = getEnrichedStores().find(s => s.id === state.activeModalStoreId);
       if (!store) return;
-      const isWeekend = state.modalChartDayType === 'weekend';
+      const dayIdx = Number.isInteger(state.modalChartDayIdx) ? state.modalChartDayIdx : getTodayDayIdx();
+      const todayIdx = getTodayDayIdx();
+      const isViewingToday = dayIdx === todayIdx;
+      const isWeekend = dayIdx >= 5;
+      const dayInfo = CROWD_DAY_PROFILES[dayIdx];
       const currentHour = state.simulatedHour !== null ? Math.floor(state.simulatedHour) : new Date().getHours();
       const checkHourFloat = state.simulatedHour !== null ? state.simulatedHour : (new Date().getHours() + new Date().getMinutes() / 60);
       const liveEval = evaluateStoreCrowd(store);
+      // Trạng thái đúng bằng thẻ ngoài danh sách (cùng nguồn evaluateStoreCrowd)
+      const outerInfo = store.crowdInfo || liveEval;
 
       const clusterBadgeEl = document.getElementById('modalCrowdClusterBadge');
       if (clusterBadgeEl) clusterBadgeEl.textContent = liveEval.cluster.label;
 
-      document.getElementById('modalChartDayType').textContent = isWeekend
-        ? `Chẩn đoán Cuối tuần (T7 - CN) • Sức chứa ~${liveEval.capacitySeats || parseCapacityNumber(store)} ghế`
-        : `Chẩn đoán Ngày thường (T2 - T6) • Sức chứa ~${liveEval.capacitySeats || parseCapacityNumber(store)} ghế`;
-      document.getElementById('btnChartWeekday').className = `px-2 py-1 rounded text-[11px] font-bold ${!isWeekend ? 'bg-hl-brown text-white' : 'text-hl-brown'}`;
-      document.getElementById('btnChartWeekend').className = `px-2 py-1 rounded text-[11px] font-bold ${isWeekend ? 'bg-hl-brown text-white' : 'text-hl-brown'}`;
+      document.getElementById('modalChartDayType').textContent =
+        `${dayInfo.name}${isViewingToday ? ' (hôm nay)' : ''} • Sức chứa ~${liveEval.capacitySeats || parseCapacityNumber(store)} ghế`;
+
+      // Thanh chọn 7 ngày T2 -> CN
+      for (let i = 0; i < 7; i++) {
+        const btn = document.getElementById('btnChartDay' + i);
+        if (!btn) continue;
+        const sel = i === dayIdx;
+        btn.className = `py-1 rounded text-[11px] font-bold relative ${sel ? 'bg-hl-brown text-white' : 'text-hl-brown'}`;
+        btn.innerHTML = `${CROWD_DAY_PROFILES[i].short}${i === todayIdx ? '<i class="absolute -top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-hl-red"></i>' : ''}`;
+      }
+
+      // Trạng thái hiện tại của quán (đồng bộ với thẻ ngoài): Đông khách / Khách vừa / Vắng khách / Đã đóng cửa
+      const statusEl = document.getElementById('modalCrowdStatusBadge');
+      if (statusEl) {
+        statusEl.className = `inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full ${outerInfo.badgeClass}`;
+        statusEl.innerHTML = `<i class="w-2 h-2 rounded-full ${outerInfo.dotClass}"></i><span>Hiện tại: ${escapeHTML(outerInfo.label)}</span>`;
+      }
 
       const diagBoxEl = document.getElementById('modalCrowdDiagnosticBox');
       if (diagBoxEl) {
@@ -6265,21 +6637,25 @@ function buildShopeeFoodUrl(store) {
       }
 
       const hoursArr = Array.from({ length: 17 }, (_, idx) => idx + 6);
+      let peakHour = null;
+      let peakVal = -1;
       document.getElementById('crowdChartBars').innerHTML = hoursArr.map((hour) => {
-        const isCurrent = hour === currentHour;
+        const isCurrent = isViewingToday && hour === currentHour;
         const evalH = (isCurrent && checkHourFloat >= store.openHour && checkHourFloat < store.closeHour)
           ? checkHourFloat
           : (hour + 0.35);
-        const hDiag = diagnoseCrowdAtHour(store, evalH, isWeekend);
+        const hDiag = diagnoseCrowdAtHour(store, evalH, isWeekend, { dayIdx });
         if (!hDiag) {
           return `<div class="flex-1 flex flex-col items-center justify-end h-full group relative"><div style="height: 6%" class="w-full rounded-t-sm bg-gray-200"></div></div>`;
         }
         const dineVal = hDiag.dineInPct;
         const appVal = hDiag.appLoadPct;
         const baseVal = hDiag.expectedBaseline;
+        if (dineVal > peakVal) { peakVal = dineVal; peakHour = hour; }
         const barColor = dineVal > 70 ? 'bg-hl-red' : (dineVal > 45 ? 'bg-amber-500' : 'bg-emerald-500');
+        const lvl = dineVal > 70 ? 'Đông khách' : (dineVal > 45 ? 'Khách vừa' : 'Vắng khách');
         return `
-          <div title="${hour}h: Tại bàn ${dineVal}% | Đơn App ${appVal}% | TB cụm ${baseVal}%" class="flex-1 flex flex-col items-center justify-end h-full group relative">
+          <div title="${dayInfo.short} ${hour}h: ${lvl} | Tại bàn ${dineVal}% | Đơn App ${appVal}% | TB cụm ${baseVal}%" class="flex-1 flex flex-col items-center justify-end h-full group relative">
             ${isCurrent ? `<span class="absolute -top-4 text-[9px] font-extrabold text-hl-red">${hour}h</span>` : ''}
             <div style="bottom: ${Math.max(8, Math.min(98, baseVal))}%" class="absolute left-0 right-0 border-t-2 border-dashed border-hl-brown/65 pointer-events-none z-10"></div>
             <div class="w-full h-full flex items-end gap-[1px] ${isCurrent ? 'ring-2 ring-hl-brown ring-offset-1 rounded-t-sm' : ''}">
@@ -6289,6 +6665,13 @@ function buildShopeeFoodUrl(store) {
           </div>
         `;
       }).join('');
+
+      const peakEl = document.getElementById('modalChartPeakText');
+      if (peakEl) {
+        peakEl.textContent = peakHour === null
+          ? ''
+          : `${dayInfo.name}: cao điểm khoảng ${peakHour}h (tại bàn ~${peakVal}%)`;
+      }
     }
 
     function populateStoreSelect() {
@@ -7211,39 +7594,69 @@ function buildShopeeFoodUrl(store) {
       gridEl.innerHTML = html;
     }
 
-    // 5. Hàm cập nhật ngày & giờ thực tế trên Header (luôn cố định theo thời gian thực của máy)
-    function updateRealtimeClock() {
-      const now = new Date();
-      const pad = n => String(n).padStart(2, '0');
-      const daysFull = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+   // Biến lưu mốc phút tự động làm mới (khai báo ở ngoài để không bao giờ bị lỗi ReferenceError)
+let lastAutoRefreshMinuteKey = '';
+let realtimeClockIntervalId = null;
 
-      // Cập nhật ô Lịch thực tế hôm nay (#headerCalendarText)
-      const calEl = document.getElementById('headerCalendarText');
-      if (calEl) {
-        const dayName = daysFull[now.getDay()];
-        const dateStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
-        calEl.textContent = `${dayName}, ${dateStr}`;
-      }
+// Hàm cập nhật đồng hồ thời gian thực & lịch ngày tháng mỗi giây
+function updateRealtimeClock() {
+  try {
+    const now = new Date(); // Lấy thời gian thực tế hiện tại của thiết bị
+    const pad = (n) => String(n).padStart(2, '0'); // Hàm thêm số 0 phía trước (ví dụ: 9 -> "09")
 
-      // Cập nhật đồng hồ giây thực tế (#liveClockText)
-      const clockEl = document.getElementById('liveClockText');
-      if (clockEl) {
-        clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-      }
+    // 1. Định dạng giờ:phút:giây (ví dụ: 14:05:09)
+    const hours = pad(now.getHours());
+    const minutes = pad(now.getMinutes());
+    const seconds = pad(now.getSeconds());
+    const timeString = `${hours}:${minutes}:${seconds}`;
 
-      // Tự động làm mới trạng thái quán mỗi khi sang phút mới
-      const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`;
-      if (minuteKey !== lastAutoRefreshMinuteKey) {
-        lastAutoRefreshMinuteKey = minuteKey;
-        renderTimeSimulatorChips();
-        if (state.activeTab === 'explore' && state.simulatedHour === null) {
-          renderStoreList();
-        }
-        if (state.activeTab === 'explore' && !document.getElementById('detailModal').classList.contains('hidden')) {
-          renderModalCrowdChart();
-        }
-      }
+    // Cập nhật chữ lên ô đồng hồ trên Header
+    const clockTextEl = document.getElementById('liveClockText');
+    if (clockTextEl) {
+      clockTextEl.textContent = timeString;
     }
+
+    // 2. Định dạng Thứ, Ngày/Tháng/Năm (ví dụ: Chủ Nhật, 06/12/2026)
+    const daysOfWeek = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+    const dayName = daysOfWeek[now.getDay()];
+    const dateString = `${dayName}, ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+
+    // Cập nhật chữ lên nút Lịch trên Header
+    const calTextEl = document.getElementById('headerCalendarText');
+    if (calTextEl) {
+      calTextEl.textContent = dateString;
+    }
+
+    // 3. Tự động làm mới độ đông quán khi bước sang phút mới (nếu người dùng không khóa giờ giả lập)
+    const currentMinuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}_${hours}:${minutes}`;
+    if (lastAutoRefreshMinuteKey && lastAutoRefreshMinuteKey !== currentMinuteKey) {
+      lastAutoRefreshMinuteKey = currentMinuteKey;
+      // Chỉ tự cập nhật khi đang xem giờ thực tế (simulatedHour === null)
+      if (typeof state !== 'undefined' && state.simulatedHour === null) {
+        if (typeof renderStoreList === 'function') renderStoreList();
+        // Nếu đang mở cửa sổ Biểu đồ giờ thì vẽ lại biểu đồ luôn
+        const detailModal = document.getElementById('detailModal');
+        if (state.activeModalStoreId && detailModal && !detailModal.classList.contains('hidden')) {
+          if (typeof openStoreDetailModal === 'function') openStoreDetailModal(state.activeModalStoreId);
+        }
+      }
+    } else if (!lastAutoRefreshMinuteKey) {
+      lastAutoRefreshMinuteKey = currentMinuteKey;
+    }
+  } catch (err) {
+    // Bắt lỗi an toàn để đồng hồ KHÔNG BAO GIỜ bị đứng hình dù có sự cố nhỏ
+    console.warn('Lỗi nhẹ ở đồng hồ:', err);
+  }
+}
+
+// Khởi động bộ đếm chạy đều đặn mỗi 1000ms (1 giây)
+function startRealtimeClock() {
+  updateRealtimeClock(); // Chạy ngay lập tức 1 lần khi mở trang
+  if (realtimeClockIntervalId) clearInterval(realtimeClockIntervalId);
+  realtimeClockIntervalId = setInterval(updateRealtimeClock, 1000);
+}
+startRealtimeClock();
+// XÓA ĐẾN DÒNG NÀY
     window.addEventListener('beforeunload', (event) => {
       if (!state.exitBackupReminder || !hasAnyUserData()) return;
       event.preventDefault();
@@ -7733,3 +8146,4 @@ function buildShopeeFoodUrl(store) {
       updateRealtimeClock();
       liveClockTimer = setInterval(updateRealtimeClock, 1000);
     });
+ 

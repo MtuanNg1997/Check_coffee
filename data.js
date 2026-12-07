@@ -239,7 +239,11 @@ const DEFAULT_STORES = [
       VERIFIED_COORDS: 'ct_verified_coords_v1',
       MANUAL_FLAGGED_COORDS: 'ct_manual_flagged_coords_v1',
       // [MỚI] Lưu danh sách các thương hiệu cà phê đã ghim vào bộ nhớ máy
-      PINNED_BRANDS: 'ct_pinned_brands_v1'
+      PINNED_BRANDS: 'ct_pinned_brands_v1',
+   
+
+      // [MỚI THÊM] Ngăn lưu dữ liệu biểu đồ giờ riêng biệt 7 ngày (Thứ 2 -> Chủ nhật)
+       CROWD_7DAY_PROFILES: 'ct_crowd_7day_profiles_v1'
     
     };
 
