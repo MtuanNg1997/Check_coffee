@@ -594,6 +594,9 @@ let state = {
       visitBadgeMode: 'persistent', // 'persistent' | '30days'
       clockAnomaly: null,    // 'backward' | 'forward' | null
       archiveExpanded: false,
+      // [MỚI] Lưu từ khóa lọc tên quán trong Nhật ký & danh sách quán đang mở Accordion
+      journalFilterQuery: '',
+      expandedJournalStores: {},
       customStores: [],
       hiddenDefaultStoreIds: [],
       socketOverrides: {},
@@ -6810,11 +6813,81 @@ function buildShopeeFoodUrl(store) {
       showToast('Đã ghi nhận giờ Check-out!');
     }
 
+// =========================================================================
+    // [MỚI] BỘ LỌC TÊN QUÁN & NHẬT KÝ DẠNG ACCORDION (GOM NHÓM THEO TỪNG QUÁN)
+    // =========================================================================
+
+    // 1. Hàm chạy mỗi khi bạn gõ chữ vào ô lọc tên quán trong tab Nhật ký
+    function handleJournalNameFilter(val) {
+      state.journalFilterQuery = String(val || '');
+      const clearBtn = document.getElementById('btnClearJournalFilter');
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', !state.journalFilterQuery.trim());
+      }
+      renderJournalList();
+    }
+
+    // 2. Hàm xóa nhanh chữ trong ô lọc tên quán
+    function clearJournalNameFilter() {
+      state.journalFilterQuery = '';
+      const inp = document.getElementById('journalNameFilterInput');
+      if (inp) inp.value = '';
+      const clearBtn = document.getElementById('btnClearJournalFilter');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      renderJournalList();
+    }
+
+    // 3. Hàm Bật / Tắt (sổ xuống hoặc thu gọn) danh sách lịch sử của 1 quán khi nhấn vào tên quán
+    function toggleJournalAccordion(storeKey) {
+      if (!state.expandedJournalStores) state.expandedJournalStores = {};
+      state.expandedJournalStores[storeKey] = !state.expandedJournalStores[storeKey];
+      renderJournalList();
+    }
+
+    // 4. Hàm xóa TOÀN BỘ lịch sử check-in/out của một quán (khi nhấn nút Delete trên thanh quán)
+    function deleteAllJournalEntriesForStore(event, storeKey, displayStoreName) {
+      if (event) event.stopPropagation(); // Ngăn không cho sự kiện click làm đóng/mở Accordion
+
+      // Tìm tất cả các lần check-in thuộc quán này
+      const targetEntries = state.journal.filter(item => (item.storeId || item.storeName) === storeKey);
+      if (!targetEntries.length) return;
+
+      // Hỏi xác nhận trước khi xóa toàn bộ
+      if (!window.confirm(`Bạn có chắc muốn xóa TOÀN BỘ ${targetEntries.length} lần check-in/out của quán "${displayStoreName}" không?`)) {
+        return;
+      }
+
+      const nowMs = Date.now();
+      const idsToDelete = new Set();
+      targetEntries.forEach(item => {
+        idsToDelete.add(item.id);
+        state.deletedIds[item.id] = nowMs; // Ghi dấu đã xóa để chống hồi sinh khi nạp backup cũ
+      });
+
+      // Lọc bỏ toàn bộ mục của quán này khỏi nhật ký
+      state.journal = state.journal.filter(item => !idsToDelete.has(item.id));
+      if (state.expandedJournalStores) delete state.expandedJournalStores[storeKey];
+
+      // Lưu xuống bộ nhớ trình duyệt & cập nhật giao diện
+      safeSaveJSON(STORAGE_KEYS.JOURNAL, state.journal);
+      safeSaveJSON(STORAGE_KEYS.DELETED_IDS, state.deletedIds);
+      opsLogAction('deleteAllJournalEntriesForStore', { storeKey, deletedCount: idsToDelete.size }, 'warn');
+
+      updateJournalBadge();
+      renderStoreList();
+      renderJournalList();
+      showToast(`🗑️ Đã xóa toàn bộ ${idsToDelete.size} nhật ký của "${displayStoreName}"!`);
+    }
+
+    // 5. Hàm chính vẽ giao diện Nhật ký theo từng nhóm quán (Accordion)
     function renderJournalList() {
       const container = document.getElementById('journalListContainer');
+      if (!container) return;
+
       const total = state.journal.length;
       const uniqueStores = new Set(state.journal.map(j => j.storeId)).size;
 
+      // Tính quán đi nhiều nhất (giữ nguyên thống kê phía trên)
       let favStoreName = 'Chưa có';
       if (total > 0) {
         const counts = {};
@@ -6832,46 +6905,130 @@ function buildShopeeFoodUrl(store) {
       document.getElementById('statUniqueStores').textContent = uniqueStores;
       document.getElementById('statFavStore').textContent = favStoreName;
 
+      // Nếu chưa có nhật ký nào
       if (total === 0) {
         container.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center border border-hl-brown/10 space-y-2"><p class="text-sm font-bold text-hl-brown">Chưa có nhật ký còn hạn (&lt; 30 ngày)</p><p class="text-xs text-hl-brown/70 leading-relaxed">Bấm <strong>"+ Check-in"</strong> hoặc <strong>"✓ Đã tới"</strong> trên quán để ghi nhật ký mới.</p></div>`;
         return;
       }
 
+      // BƯỚC A: Lọc danh sách theo từ khóa tên quán (nếu người dùng đang gõ vào ô tìm kiếm)
+      const normQuery = normalizeVietnamese(state.journalFilterQuery || '');
+      const filteredEntries = normQuery
+        ? state.journal.filter(entry => {
+            const hay = normalizeVietnamese(`${entry.storeName || ''} ${entry.storeArea || ''} ${entry.note || ''}`);
+            return hay.includes(normQuery);
+          })
+        : state.journal;
+
+      if (filteredEntries.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-5 text-center border border-hl-brown/10 space-y-2">
+            <p class="text-xs font-bold text-hl-brown">Không tìm thấy quán nào khớp với "${escapeHTML(state.journalFilterQuery)}"</p>
+            <button type="button" onclick="clearJournalNameFilter()" class="bg-hl-red text-white text-xs font-bold px-3 py-1.5 rounded-xl">Xóa bộ lọc tên</button>
+          </div>`;
+        return;
+      }
+
+      // BƯỚC B: Gom nhóm các lần check-in theo từng quán (Map giữ nguyên thứ tự quán mới check-in gần nhất lên đầu)
+      const groupedMap = new Map();
+      filteredEntries.forEach(entry => {
+        const key = entry.storeId || entry.storeName;
+        if (!groupedMap.has(key)) {
+          groupedMap.set(key, {
+            storeKey: key,
+            storeName: entry.storeName,
+            storeArea: entry.storeArea,
+            entries: []
+          });
+        }
+        groupedMap.get(key).entries.push(entry);
+      });
+
       const nowMs = Date.now();
-      container.innerHTML = state.journal.map(entry => {
-        const formattedCheckin = formatTimestampInTz(entry.checkinAtMs, entry.tz);
-        const formattedCheckout = entry.checkoutAtMs ? formatTimestampInTz(entry.checkoutAtMs, entry.tz) : null;
-        const daysLeft = getDaysRemaining(entry, nowMs);
-        const expiryDateStr = formatDateShortInTz(entry.expiresAtMs, entry.tz);
-        return `
-          <div class="bg-white rounded-2xl p-4 border border-hl-brown/10 shadow-sm space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-[11px] font-bold text-hl-red bg-hl-red/10 px-2 py-0.5 rounded-md">${escapeHTML(entry.storeArea)}</span>
-                  <span class="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Còn ${daysLeft} ngày (Đáo hạn: ${expiryDateStr})</span>
+      const groups = Array.from(groupedMap.values());
+
+      // BƯỚC C: Vẽ từng khối Accordion cho mỗi quán
+      container.innerHTML = groups.map(group => {
+        // Sắp xếp các lần ghé trong cùng 1 quán: mới nhất nằm trên cùng
+        group.entries.sort((a, b) => (b.checkinAtMs || 0) - (a.checkinAtMs || 0));
+
+        const isExpanded = Boolean(state.expandedJournalStores && state.expandedJournalStores[group.storeKey]);
+        const latestCheckinStr = formatTimestampInTz(group.entries[0].checkinAtMs, group.entries[0].tz);
+        const safeStoreKeyAttr = escapeHTML(group.storeKey).replace(/'/g, "\\'");
+        const safeStoreNameAttr = escapeHTML(group.storeName).replace(/'/g, "\\'");
+
+        // Tạo danh sách chi tiết từng ngày giờ check-in/out bên trong quán (chỉ hiện khi bấm mở Accordion)
+        const historyItemsHtml = group.entries.map((entry, idx) => {
+          const formattedCheckin = formatTimestampInTz(entry.checkinAtMs, entry.tz);
+          const formattedCheckout = entry.checkoutAtMs ? formatTimestampInTz(entry.checkoutAtMs, entry.tz) : null;
+          const daysLeft = getDaysRemaining(entry, nowMs);
+          const expiryDateStr = formatDateShortInTz(entry.expiresAtMs, entry.tz);
+
+          return `
+            <div class="bg-hl-cream/75 rounded-xl p-3 border border-hl-brown/10 space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-hl-brown text-white">Lần #${group.entries.length - idx}</span>
+                    <span class="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">Còn ${daysLeft} ngày (Đáo hạn: ${expiryDateStr})</span>
+                  </div>
+                  <p class="text-[11px] font-semibold text-hl-brown/80">
+                    🟢 Check-in: <b>${formattedCheckin}</b>
+                    ${formattedCheckout ? `<br>🔴 Check-out: <b>${formattedCheckout}</b>` : '<br><span class="text-amber-700">⏳ Chưa check-out</span>'}
+                  </p>
                 </div>
-                <h4 class="text-sm font-extrabold text-hl-brown mt-1">${escapeHTML(entry.storeName)}</h4>
-                <p class="text-[11px] font-medium text-hl-brown/65 mt-0.5">
-                  🟢 Check-in: ${formattedCheckin}
-                  ${formattedCheckout ? `<br>🔴 Check-out: ${formattedCheckout}` : ''}
-                </p>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${!entry.checkoutAtMs ? `<button type="button" onclick="checkoutJournalEntry('${entry.id}')" class="text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2 py-1 rounded-lg transition-colors">Check-out</button>` : ''}
+                  <button type="button" onclick="deleteJournalEntry('${entry.id}')" class="text-xs text-hl-brown/50 hover:text-hl-red p-1" title="Xóa riêng lần check-in này">🗑️</button>
+                </div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                ${!entry.checkoutAtMs ? `<button onclick="checkoutJournalEntry('${entry.id}')" class="text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded-lg transition-colors">Check-out</button>` : ''}
-                <button onclick="deleteJournalEntry('${entry.id}')" class="text-xs text-hl-brown/45 hover:text-hl-red p-1.5" title="Xóa nhật ký này">🗑️</button>
+              <div class="flex flex-wrap gap-1.5">
+                <span class="text-[10px] font-semibold bg-white text-hl-brown px-2 py-0.5 rounded-md border border-hl-brown/10">${escapeHTML(entry.crowdActual)}</span>
+                <span class="text-[10px] font-semibold bg-white text-hl-brown px-2 py-0.5 rounded-md border border-hl-brown/10">${escapeHTML(entry.socketActual)}</span>
               </div>
+              ${entry.note ? `<p class="text-[11px] text-hl-brown/90 bg-white/90 p-2 rounded-lg border border-hl-brown/10 leading-relaxed">“${escapeHTML(entry.note)}”</p>` : ''}
             </div>
-            <div class="flex flex-wrap gap-1.5 pt-0.5">
-              <span class="text-[11px] font-semibold bg-hl-cream text-hl-brown px-2.5 py-1 rounded-lg border border-hl-brown/10">${escapeHTML(entry.crowdActual)}</span>
-              <span class="text-[11px] font-semibold bg-hl-cream text-hl-brown px-2.5 py-1 rounded-lg border border-hl-brown/10">${escapeHTML(entry.socketActual)}</span>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-white rounded-2xl border ${isExpanded ? 'border-hl-red/40 ring-1 ring-hl-red/15' : 'border-hl-brown/10'} shadow-sm overflow-hidden transition-all">
+            <!-- Thanh tiêu đề quán (Nhấn vào để sổ xuống / thu gọn) -->
+            <div
+              onclick="toggleJournalAccordion('${safeStoreKeyAttr}')"
+              class="p-3.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-hl-cream/50 transition-colors select-none"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-bold text-hl-red bg-hl-red/10 px-2 py-0.5 rounded-md">${escapeHTML(group.storeArea)}</span>
+                  <span class="text-[10px] font-extrabold text-hl-brown bg-hl-sand px-2 py-0.5 rounded-md">🕒 ${group.entries.length} lần check-in</span>
+                </div>
+                <h4 class="text-sm font-extrabold text-hl-brown leading-snug break-words flex items-center gap-1.5">
+                  <span>${escapeHTML(group.storeName)}</span>
+                  <span class="text-xs text-hl-red shrink-0">${isExpanded ? '▲' : '▼'}</span>
+                </h4>
+                <p class="text-[11px] text-hl-brown/65">Gần nhất: ${latestCheckinStr}</p>
+              </div>
+
+              <!-- Nút Delete xóa toàn bộ lịch sử của quán này -->
+              <button
+                type="button"
+                onclick="deleteAllJournalEntriesForStore(event, '${safeStoreKeyAttr}', '${safeStoreNameAttr}')"
+                class="shrink-0 bg-red-50 hover:bg-hl-red text-hl-red hover:text-white border border-red-200 text-[11px] font-bold px-2.5 py-1.5 rounded-xl transition-colors"
+                title="Xóa toàn bộ lịch sử của quán này"
+              >
+                Delete (${group.entries.length})
+              </button>
             </div>
-            ${entry.note ? `<p class="text-xs text-hl-brown/90 bg-hl-sand/60 p-2.5 rounded-xl leading-relaxed">“${escapeHTML(entry.note)}”</p>` : ''}
+
+            <!-- Nội dung sổ xuống (Accordion Panel) chứa toàn bộ ngày giờ check-in/out -->
+            <div class="${isExpanded ? 'block' : 'hidden'} px-3.5 pb-3.5 pt-2 border-t border-hl-brown/10 max-h-80 overflow-y-auto pr-2 space-y-2 bg-white">
+              ${historyItemsHtml}
+            </div>
           </div>
         `;
       }).join('');
     }
-
     function openSocketEditModal(storeId) {
       const store = getEnrichedStores().find(s => s.id === storeId);
       if (!store) return;
