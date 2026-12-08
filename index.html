@@ -354,12 +354,11 @@
       <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm space-y-2.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <button onclick="toggleFilter('socket', 'all')" data-socket="all" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-brown text-white">Tất cả ổ cắm</button>
-          <button type="button" id="btnMixStores" onclick="mixStoreOrder()" title="Xáo trộn ngẫu nhiên thứ tự các quán" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-amber-100 text-amber-950 border border-amber-300 hover:bg-amber-200 active:scale-95">🎲 Mix</button>
           <button onclick="toggleFilter('socket', 'high')" data-socket="high" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">⚡ Nhiều ổ cắm</button>
           <button onclick="toggleFilter('socket', 'medium')" data-socket="medium" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">🔌 Khá/Trung bình</button>
           <div id="crowdStatusChips" class="w-full flex flex-wrap items-center gap-1.5"></div>
         </div>
-<!-- KHU VỰC QUY MÔ -->
+<!-- KHU VỰC QUY MÔ + NÚT GHI CHÚ -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-hl-brown/10">
           <!-- Nhóm bên trái: Chữ "Quy mô:" và 4 nút chọn kích thước quán -->
           <div class="flex flex-wrap items-center gap-1.5">
@@ -369,6 +368,7 @@
             <button onclick="toggleSizeFilter('medium')" data-size="medium" class="size-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">🏠 Vừa</button>
             <button onclick="toggleSizeFilter('small')" data-size="small" class="size-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">☕ Nhỏ</button>
           </div>
+
         </div>
 
         <!-- KHU VỰC CHỌN GIỜ ("Xem lúc:") - GIỜ ĐÃ RỘNG RÃI 100% CHIỀU NGANG -->
@@ -1444,6 +1444,32 @@
   </div>
 
   <script src="./data.js"></script>
+  <!-- ========================================================================= -->
+<!-- [MỚI] TRANG MINI "GHI CHÚ" (GIẢI THÍCH 5 CỤM ĐỊA ĐIỂM)                     -->
+<!-- - Khi bấm nút "📝 Ghi chú" ở bất kỳ quán nào, khung này sẽ bật lên.        -->
+<!-- ========================================================================= -->
+<div id="clusterNoteMiniPage" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeClusterNoteMiniPage()">
+  <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-hl-brown/15 overflow-hidden flex flex-col max-h-[85vh]">
+    
+    <!-- Phần tiêu đề của khung Ghi chú -->
+    <div class="bg-hl-brown text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="text-base">📝</span>
+        <h3 class="text-sm font-extrabold">Ghi chú phân loại 5 cụm địa điểm</h3>
+      </div>
+      <!-- Nút đóng khung Ghi chú -->
+      <button type="button" onclick="closeClusterNoteMiniPage()" class="text-xs font-bold bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-lg transition-colors">
+        ✕ Đóng
+      </button>
+    </div>
+
+    <!-- Phần nội dung: app-logic.js sẽ tự động đổ 5 cụm địa điểm vào thẻ div bên dưới -->
+    <div id="clusterNoteMiniContent" class="p-3.5 overflow-y-auto space-y-2.5 bg-hl-sand/40">
+      <!-- Nội dung tự động sinh từ hàm renderClusterNoteMiniContent() -->
+    </div>
+
+  </div>
+</div>
   <!-- =========================================================================
        MODAL XEM LỊCH CÁC THÁNG TRONG NĂM (GIỐNG GIAO DIỆN LỊCH 12 THÁNG)
        - Chỉ dùng để tra cứu ngày/thứ trong năm, tuyệt đối không sửa ngày giờ thực tế
@@ -1477,6 +1503,38 @@
     </div>
   </div>
   <script src="./app-logic.js"></script>
+  <!-- =========================================================================
+       [MỚI] TRANG MINI GIẢI THÍCH 5 CỤM ĐỊA ĐIỂM (MẶT TIỀN, KHU DÂN CƯ, STUDY/WORK, VĂN PHÒNG, TTTM)
+       - Không có lớp phủ tối/mờ nền (không dùng bg-black/60 hay backdrop-blur) -> nhìn rõ 100% thông tin bên ngoài
+       - Chiều cao "h-fit max-h-[80vh]" -> tự động co giãn vừa khít với lượng thông tin bên trong
+       ========================================================================= -->
+  <div
+    id="clusterNoteMiniPage"
+    role="dialog"
+    aria-label="Ghi chú phân loại quán"
+    class="hidden fixed bottom-20 right-3 left-3 sm:left-auto sm:w-96 z-40 bg-white rounded-2xl border-2 border-hl-brown/25 shadow-[0_10px_30px_rgba(45,30,23,0.22)] p-3.5 h-fit max-h-[78vh] overflow-y-auto"
+  >
+    <!-- Thanh tiêu đề & Nút tắt trang mini -->
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-hl-brown/15">
+      <div class="flex items-center gap-1.5">
+        <span class="text-sm">📝</span>
+        <h4 class="text-xs font-extrabold uppercase tracking-wide text-hl-brown">Ghi chú phân loại vị trí quán</h4>
+      </div>
+      <!-- Nút đóng [✕] -->
+      <button
+        type="button"
+        onclick="closeClusterNoteMiniPage()"
+        title="Tắt bảng ghi chú"
+        aria-label="Tắt bảng ghi chú"
+        class="px-2 py-0.5 rounded-lg bg-hl-sand hover:bg-hl-red hover:text-white text-hl-brown text-xs font-extrabold transition-colors"
+      >
+        ✕ Đóng
+      </button>
+    </div>
+
+    <!-- Nội dung 5 cụm (JavaScript sẽ tự đổ dữ liệu vào đây để dễ sửa/thêm sau này) -->
+    <div id="clusterNoteMiniContent" class="pt-2.5 space-y-2 text-xs text-hl-brown leading-relaxed"></div>
+  </div>
   
   <!-- TRANG NHẬT KÝ VẬN HÀNH & CHẨN ĐOÁN LỖI -->
   <div id="opsLogPage" class="hidden fixed inset-0 z-[70] bg-hl-cream overflow-y-auto">
@@ -1506,4 +1564,5 @@
     </div>
   </div>
 </body>
+
 </html>

@@ -5177,7 +5177,77 @@ function updateHeaderGpsBadge() {
         showBanner('error', 'Không thể xuất data.js', 'Trình duyệt chặn tải file tự động hoặc có lỗi khi gom danh sách quán.');
       }
     }
+// =========================================================================
+    // [MỚI] DỮ LIỆU & ĐIỀU KHIỂN TRANG MINI "GHI CHÚ" (5 CỤM ĐỊA ĐIỂM)
+    // - Muốn thêm hoặc sửa chữ giải thích sau này, bạn chỉ cần sửa trong mảng CLUSTER_NOTE_ITEMS bên dưới,
+    //   trang mini sẽ tự động co giãn chiều cao vừa khít với nội dung mới.
+    // =========================================================================
+    const CLUSTER_NOTE_ITEMS = [
+      {
+        badge: '🛣️ Mặt tiền',
+        badgeClass: 'bg-amber-100 text-amber-950 border-amber-300',
+        title: 'Mặt tiền đường lớn / Khách vãng lai',
+        desc: 'Quán nằm trên các trục đường chính đông xe qua lại. Thường đông vào giờ đi làm sáng (07h–09h) và tối (19h–21h), buổi trưa (12h–14h) thường thoáng.'
+      },
+      {
+        badge: '🏘️ Khu dân cư',
+        badgeClass: 'bg-emerald-100 text-emerald-950 border-emerald-300',
+        title: 'Khu dân cư / Nội khu / Đường nhánh',
+        desc: 'Quán nằm trong khu dân cư, chung cư hoặc đường nội khu yên tĩnh. Phù hợp ngồi thư giãn, ít ồn ào xe cộ; đông hơn vào sáng cuối tuần.'
+      },
+      {
+        badge: '💻 Study/Work',
+        badgeClass: 'bg-indigo-100 text-indigo-950 border-indigo-300',
+        title: 'Không gian 2 tầng / Học tập & Làm việc',
+        desc: 'Quán không gian rộng, nhiều bàn dài và nhiều ổ cắm điện. Khách thường ngồi lâu từ 2–4 tiếng để chạy deadline hoặc học bài (cao điểm 09h–17h và 19h–21h).'
+      },
+      {
+        badge: '🏢 Văn phòng',
+        badgeClass: 'bg-sky-100 text-sky-950 border-sky-300',
+        title: 'Cụm Văn phòng / Tòa nhà hành chính',
+        desc: 'Quán nằm gần cao ốc văn phòng, khu công nghiệp hoặc trung tâm hành chính. Rất đông giờ cà phê sáng (07h30–09h) và nghỉ trưa (11h30–13h30), nhưng rất vắng vào Thứ 7 & Chủ nhật.'
+      },
+      {
+        badge: '🏬 TTTM',
+        badgeClass: 'bg-rose-100 text-rose-950 border-rose-300',
+        title: 'Trung tâm thương mại / Khu mua sắm',
+        desc: 'Quán nằm bên trong Aeon Mall, Vincom, Plaza, siêu thị... Thường vắng vào sáng sớm nhưng tăng mạnh từ trưa đến tối và cực kỳ đông vào dịp cuối tuần, Lễ/Tết.'
+      }
+    ];
 
+    // Hàm vẽ nội dung vào trang mini (tự chạy khi mở)
+    function renderClusterNoteMiniContent() {
+      const box = document.getElementById('clusterNoteMiniContent');
+      if (!box) return;
+      box.innerHTML = CLUSTER_NOTE_ITEMS.map(item => `
+        <div class="bg-hl-cream/85 rounded-xl p-2.5 border border-hl-brown/10 space-y-1">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="inline-block text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${item.badgeClass}">${item.badge}</span>
+            <span class="text-[11px] font-bold text-hl-brown">${item.title}</span>
+          </div>
+          <p class="text-[11px] text-hl-brown/85 leading-snug">${item.desc}</p>
+        </div>
+      `).join('');
+    }
+
+    // Hàm Bật / Tắt trang mini khi nhấn nút "📝 Ghi chú"
+    function toggleClusterNoteMiniPage() {
+      const miniPage = document.getElementById('clusterNoteMiniPage');
+      if (!miniPage) return;
+      const isHidden = miniPage.classList.contains('hidden');
+      if (isHidden) {
+        renderClusterNoteMiniContent(); // Đổ dữ liệu mới nhất trước khi mở
+        miniPage.classList.remove('hidden');
+      } else {
+        miniPage.classList.add('hidden');
+      }
+    }
+
+    // Hàm Tắt trang mini khi nhấn nút "✕ Đóng"
+    function closeClusterNoteMiniPage() {
+      const miniPage = document.getElementById('clusterNoteMiniPage');
+      if (miniPage) miniPage.classList.add('hidden');
+    }
     // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v62) ====================
     const CROWD_CLUSTERS = {
       MALL_RETAIL: {
@@ -6244,6 +6314,7 @@ function classifyStoreCluster(store) {
                 <button type="button" onclick="openEditStoreSizeModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">📐 Quy mô</button>
                 <button type="button" onclick="openEditStoreNameModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">✏️ Edit</button>
                 <button type="button" onclick="openEditStoreAddressModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-sky-950 border border-sky-300" title="Sửa địa chỉ / ghim lại vị trí">📍 Địa chỉ</button>
+                <button type="button" onclick="event.stopPropagation(); toggleClusterNoteMiniPage()" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300" title="Xem ghi chú giải thích 5 cụm địa điểm">📝 Ghi chú</button>
                 <button type="button" onclick="deleteStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-red-50 text-hl-red border border-red-200">🗑️</button>
               </div>
               <p onclick="openStoreDetailModal('${store.id}')" class="text-xs text-hl-brown/75 leading-relaxed cursor-pointer break-words">${escapeHTML(store.address)}</p>
