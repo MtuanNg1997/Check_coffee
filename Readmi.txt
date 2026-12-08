@@ -1,0 +1,13 @@
+V65
+Cập nhập 
+
+Hãy giữ nguyên 100% toàn bộ code và tính năng cũ, chỉ sửa/thêm đúng các yêu cầu sau: 
+hãy lấy 3 file này làm gốc (app-logic.js, data.js, index.html)và thay đổi code → không mở lung tung các file code cũ trước đó bạn lưu vì tôi dùng lại name cũ nên hãy lưu ý khi tôi thêm file vào thì đó chính là file gốc bạn chỉ sữa đúng 3 file mới tôi thêm vào không so sánh với file cũ (app-logic.js, data.js, index.html)
+1. xóa toàn bộ "request", "Open-meteo" ở header phụ, xóa toàn bộ thuật toán giao diện, logic, liên quan
+1.1 xóa nút "Request" bên trong các biểu đồ giờ của toàn bộ các quán coffee 
+2. đưa nút "Thêm quán" lên header phụ → thay thế chỗ nút "request" → và xóa nút "thêm quán" ở khu vực "Thương hiệu (tự tách 2–3 từ đầu)"
+2.1 nút "thêm quán" giờ có nằm trong biểu đồ giờ của mỗi quán → thay thế chỗ xóa của "Request biểu đồ" gần nút "Tìm GPS" trong biểu đồ giờ
+3. trong tab biểu đồ giờ thêm chức năng → edit lại địa chỉ của quán coffee đó → ví dụ: vào highlands coffee Phan Văn Hơn → chọn edit địa chỉ hoặc trong biểu đồ giờ bấm edit địa chỉ → mục đích để sữa các quán ghim địa chỉ trùng quán khác tăng tính chính xác cho vị trí đó
+4. Bạn có thể bóc tách và đưa danh sánh toàn bộ quán coffee (tổng 137 quán) → ra file data.js đê tôi chuẩn hóa cho sau này. Nếu có thêm quán nữa thì nó tự nhảy sang file data.js
+Sau đó kiểm tra không trùng hàm, không lỗi và xuất trực tiếp 2 hoặc 3 file index.html và app-logic.js, data.js (nếu có) (nâng lên version tiếp theo) để tôi tải về chép đè."
+Trước khi xuất file, hãy tự kiểm tra số dòng mới >=< số dòng cũ

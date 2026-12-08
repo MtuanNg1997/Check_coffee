@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-github [v64]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v65]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -568,6 +568,7 @@ let state = {
       pinnedBrands: [],
       brandSearchQuery: '',
       areaOverrides: {},
+      addressOverrides: {},
       customGroups: [],
       selectedGroupId: null,
       selectedSubBrandKey: null,
@@ -1299,6 +1300,7 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
         || Object.keys(state.nameOverrides || {}).length > 0
         || Object.keys(state.sizeOverrides || {}).length > 0
         || Object.keys(state.areaOverrides || {}).length > 0
+        || Object.keys(state.addressOverrides || {}).length > 0
         || (state.customGroups && state.customGroups.length > 0)
         || (state.pinnedStoreIds && state.pinnedStoreIds.length > 0);
     }
@@ -1335,12 +1337,14 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       if (isCustom) {
         state.customStores = state.customStores.filter(s => s.id !== storeId);
         safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+        hideDefaultStoresByIds([storeId]); // quán này có thể cũng nằm trong data.js: ẩn luôn để không hiện lại
       } else if (!state.hiddenDefaultStoreIds.includes(storeId)) {
         state.hiddenDefaultStoreIds.push(storeId);
         safeSaveJSON(STORAGE_KEYS.HIDDEN_DEFAULT_STORES, state.hiddenDefaultStoreIds);
       }
       delete state.nameOverrides[storeId]; delete state.brandOverrides[storeId]; delete state.socketOverrides[storeId]; delete state.sizeOverrides[storeId];
       delete state.areaOverrides[storeId]; safeSaveJSON(STORAGE_KEYS.AREA_OVERRIDES, state.areaOverrides);
+      if (state.addressOverrides && state.addressOverrides[storeId] !== undefined) { delete state.addressOverrides[storeId]; safeSaveJSON(STORAGE_KEYS.ADDRESS_OVERRIDES, state.addressOverrides); }
       if (state.coordOverrides && state.coordOverrides[storeId]) { delete state.coordOverrides[storeId]; safeSaveJSON(STORAGE_KEYS.COORD_OVERRIDES, state.coordOverrides); }
       if (state.verifiedCoords && state.verifiedCoords[storeId]) { delete state.verifiedCoords[storeId]; safeSaveJSON(STORAGE_KEYS.VERIFIED_COORDS, state.verifiedCoords); }
       if (state.manualFlaggedCoords && state.manualFlaggedCoords[storeId]) { delete state.manualFlaggedCoords[storeId]; safeSaveJSON(STORAGE_KEYS.MANUAL_FLAGGED_COORDS, state.manualFlaggedCoords); }
@@ -1352,6 +1356,14 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       if (state.activeModalStoreId === storeId) closeModal('detailModal');
       renderBrandChips(); renderStoreList(); populateStoreSelect(); renderHiddenStoresCard();
       showToast(`Đã xóa "${store.name}"`);
+    }
+
+    // Ẩn các quán trong data.js (DEFAULT_STORES) có cùng id với quán vừa xóa khỏi bộ nhớ máy
+    function hideDefaultStoresByIds(ids) {
+      const list = Array.from(ids || []).filter(id => DEFAULT_STORES.some(d => d.id === id));
+      if (!list.length) return;
+      state.hiddenDefaultStoreIds = Array.from(new Set([...state.hiddenDefaultStoreIds, ...list]));
+      safeSaveJSON(STORAGE_KEYS.HIDDEN_DEFAULT_STORES, state.hiddenDefaultStoreIds);
     }
 
     function dismissDeleteBrandGroupMode() {
@@ -1444,6 +1456,7 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       state.customStores = state.customStores.filter(s => !idsToRemove.has(s.id));
       unlinkBrandKeyEverywhere(targetKey);
       safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+      hideDefaultStoresByIds(idsToRemove);
       if (defaultIdsInGroup.length > 0) {
         state.hiddenDefaultStoreIds = Array.from(new Set([...state.hiddenDefaultStoreIds, ...defaultIdsInGroup]));
         safeSaveJSON(STORAGE_KEYS.HIDDEN_DEFAULT_STORES, state.hiddenDefaultStoreIds);
@@ -1483,7 +1496,7 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v64';
+    const APP_VERSION = 'v65';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -1880,8 +1893,8 @@ function updateHeaderGpsBadge() {
         state.coordOverrides[storeId] = {
           lat: st.lat,
           lng: st.lng,
-          baselineLat: found.defaultRaw.lat,
-          baselineLng: found.defaultRaw.lng,
+          baselineLat: getDefaultRawBaseline(found.defaultRaw).lat,
+          baselineLng: getDefaultRawBaseline(found.defaultRaw).lng,
           geoSource: (st.geoSource === 'open_maps' || st.geoSource === 'manual') ? st.geoSource : (bulk ? (st.geoSource || 'default') : 'verified'),
           updatedAtMs: nowMs
         };
@@ -2911,6 +2924,19 @@ function updateHeaderGpsBadge() {
     window.addEventListener('focus', () => { if (owAwaitingMapsStoreId) setTimeout(tryAutoCaptureMapsClipboard, 250); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && owAwaitingMapsStoreId) setTimeout(tryAutoCaptureMapsClipboard, 250); });
 
+    // Tọa độ gốc (baseline) của quán trong data.js: ưu tiên baselineLat/Lng ghi sẵn, không có thì dùng lat/lng
+    function getDefaultRawBaseline(defRaw) {
+      const okLat = defRaw && typeof defRaw.baselineLat === 'number' && isFinite(defRaw.baselineLat);
+      const okLng = defRaw && typeof defRaw.baselineLng === 'number' && isFinite(defRaw.baselineLng);
+      return { lat: (okLat && okLng) ? defRaw.baselineLat : defRaw.lat, lng: (okLat && okLng) ? defRaw.baselineLng : defRaw.lng };
+    }
+
+    // Địa chỉ đã sửa tay cho quán mặc định (lưu trong addressOverrides); trả '' nếu chưa sửa
+    function getAddressOverrideFor(storeId) {
+      const v = state.addressOverrides && state.addressOverrides[storeId];
+      return (typeof v === 'string' && v.trim()) ? v.trim() : '';
+    }
+
     function findEditableStoreById(storeId) {
       if (!storeId) return null;
       const custom = (state.customStores || []).find(x => x.id === storeId);
@@ -2918,13 +2944,15 @@ function updateHeaderGpsBadge() {
       const defRaw = DEFAULT_STORES.find(x => x.id === storeId);
       if (defRaw) {
         const ov = state.coordOverrides && state.coordOverrides[storeId];
+        const addrOv = getAddressOverrideFor(storeId);
         const hydrated = {
           ...defRaw,
-          baselineLat: (ov && typeof ov.baselineLat === 'number') ? ov.baselineLat : defRaw.lat,
-          baselineLng: (ov && typeof ov.baselineLng === 'number') ? ov.baselineLng : defRaw.lng,
+          address: addrOv || defRaw.address,
+          baselineLat: (ov && typeof ov.baselineLat === 'number') ? ov.baselineLat : getDefaultRawBaseline(defRaw).lat,
+          baselineLng: (ov && typeof ov.baselineLng === 'number') ? ov.baselineLng : getDefaultRawBaseline(defRaw).lng,
           lat: (ov && typeof ov.lat === 'number') ? ov.lat : defRaw.lat,
           lng: (ov && typeof ov.lng === 'number') ? ov.lng : defRaw.lng,
-          geoSource: (ov && ov.geoSource) ? ov.geoSource : 'default',
+          geoSource: (ov && ov.geoSource) ? ov.geoSource : (defRaw.geoSource || 'default'),
           isDefault: true
         };
         return { store: hydrated, isDefault: true, defaultRaw: defRaw };
@@ -3001,8 +3029,8 @@ function updateHeaderGpsBadge() {
         state.coordOverrides[storeId] = {
           lat: coords.lat,
           lng: coords.lng,
-          baselineLat: defRaw.lat,
-          baselineLng: defRaw.lng,
+          baselineLat: getDefaultRawBaseline(defRaw).lat,
+          baselineLng: getDefaultRawBaseline(defRaw).lng,
           geoSource: sourceLabel,
           updatedAtMs: Date.now()
         };
@@ -3762,15 +3790,23 @@ function updateHeaderGpsBadge() {
     }
 
     function getAllBaseStores() {
+      const customList = Array.isArray(state.customStores) ? state.customStores : [];
+      // Quán có cả trong bộ nhớ máy (customStores) lẫn trong data.js: ưu tiên bản trên máy, không hiện trùng
+      const customIdSet = new Set(customList.map(s => s && s.id));
       const visibleDefaults = DEFAULT_STORES
-        .filter(s => !state.hiddenDefaultStoreIds.includes(s.id))
-        .map(s => {
+        .filter(s => !state.hiddenDefaultStoreIds.includes(s.id) && !customIdSet.has(s.id))
+        .map(s0 => {
+          // Địa chỉ đã sửa tay (addressOverrides) được áp lên quán mặc định; giữ nguyên tọa độ nếu không phải tọa độ OSM tự đoán
+          const addrNew = getAddressOverrideFor(s0.id);
+          const s = addrNew
+            ? { ...s0, address: addrNew, ...((s0.geoAddr !== undefined && !isAutoGeoSource(s0.geoSource)) ? { geoAddr: addrNew } : {}) }
+            : s0;
           const ov = state.coordOverrides && state.coordOverrides[s.id];
           if (ov && typeof ov.lat === 'number' && typeof ov.lng === 'number' && isFinite(ov.lat) && isFinite(ov.lng)) {
             return {
               ...s,
-              baselineLat: typeof ov.baselineLat === 'number' ? ov.baselineLat : s.lat,
-              baselineLng: typeof ov.baselineLng === 'number' ? ov.baselineLng : s.lng,
+              baselineLat: typeof ov.baselineLat === 'number' ? ov.baselineLat : getDefaultRawBaseline(s).lat,
+              baselineLng: typeof ov.baselineLng === 'number' ? ov.baselineLng : getDefaultRawBaseline(s).lng,
               lat: ov.lat,
               lng: ov.lng,
               geoSource: ov.geoSource || 'manual',
@@ -3780,12 +3816,12 @@ function updateHeaderGpsBadge() {
           }
           return {
             ...s,
-            baselineLat: s.lat,
-            baselineLng: s.lng,
-            geoSource: 'default'
+            baselineLat: getDefaultRawBaseline(s).lat,
+            baselineLng: getDefaultRawBaseline(s).lng,
+            geoSource: s.geoSource || 'default'
           };
         });
-      return [...(Array.isArray(state.customStores) ? state.customStores : []), ...visibleDefaults];
+      return [...customList, ...visibleDefaults];
     }
 
     function getEnrichedStores() {
@@ -4043,268 +4079,6 @@ function updateHeaderGpsBadge() {
       // [MỚI] Cập nhật lại thanh hiển thị các thương hiệu đã ghim mỗi khi vẽ lại danh sách
       renderPinnedBrandsBar();
     }
-
-    // =========================================================================
-    // [MỚI] TÍNH NĂNG SEARCH THƯƠNG HIỆU (GỢI Ý TỪ DATA.JS) & GHIM THƯƠNG HIỆU
-    // =========================================================================
-
-    // 1. Hàm lấy danh sách tất cả thương hiệu hiện có trong data.js (và quán tự thêm)
-    function getAvailableBrandSuggestions() {
-      const allStores = getEnrichedStores();
-      const brandMap = new Map();
-
-      allStores.forEach(store => {
-        if (!store.brand) return;
-        const key = store.brandKey;
-        if (!brandMap.has(key)) {
-          // Lấy tên hiển thị đầy đủ (ví dụ: nếu là Highlands thì gợi ý rõ "Highlands Coffee")
-          const fullSampleName = (store.brand === 'Highlands') ? 'Highlands Coffee' : store.brand;
-          brandMap.set(key, {
-            brandKey: key,
-            brandLabel: store.brand,       // Tên nhóm chuẩn trong app (vd: "Highlands")
-            displayTitle: fullSampleName,  // Tên gợi ý dễ hiểu (vd: "Highlands Coffee")
-            count: 0,
-            sampleStoreNames: []
-          });
-        }
-        const entry = brandMap.get(key);
-        entry.count += 1;
-        if (entry.sampleStoreNames.length < 2) {
-          entry.sampleStoreNames.push(store.name);
-        }
-      });
-
-      return Array.from(brandMap.values());
-    }
-
-    // 2. Hàm chạy mỗi khi bạn gõ chữ vào ô "Tìm nhanh thương hiệu"
-    function handleBrandSearchInput(rawVal) {
-      state.brandSearchQuery = rawVal;
-      const clearBtn = document.getElementById('btnClearBrandSearch');
-      const dropdown = document.getElementById('brandSuggestDropdown');
-      if (!dropdown) return;
-
-      const trimmed = String(rawVal || '').trim();
-      if (clearBtn) clearBtn.classList.toggle('hidden', !trimmed);
-
-      // Nếu ô trống thì ẩn hộp gợi ý
-      if (!trimmed) {
-        dropdown.classList.add('hidden');
-        dropdown.innerHTML = '';
-        return;
-      }
-
-      const normQuery = normalizeVietnamese(trimmed);
-      const allBrands = getAvailableBrandSuggestions();
-
-      // Lọc các thương hiệu khớp với từ khóa (vd: "high" -> khớp "Highlands Coffee")
-      const matches = allBrands.filter(b => {
-        const hay = normalizeVietnamese(`${b.brandLabel} ${b.displayTitle} ${b.sampleStoreNames.join(' ')}`);
-        return hay.includes(normQuery);
-      });
-
-      if (matches.length === 0) {
-        dropdown.innerHTML = `<div class="px-3 py-2 text-xs text-hl-brown/65">Không thấy thương hiệu "${escapeHTML(trimmed)}" trong data.js</div>`;
-        dropdown.classList.remove('hidden');
-        return;
-      }
-
-      // Vẽ danh sách gợi ý xổ xuống
-      dropdown.innerHTML = matches.map(m => {
-        const isAlreadyPinned = (state.pinnedBrands || []).some(p => getBrandCanonicalKey(p) === m.brandKey);
-        return `
-          <div class="flex items-center justify-between gap-2 px-3 py-2 hover:bg-hl-cream cursor-pointer transition-colors">
-            <div onclick="chooseSuggestedBrand('${encodeURIComponent(m.brandLabel)}', '${encodeURIComponent(m.displayTitle)}')" class="flex-1 min-w-0">
-              <p class="text-xs font-extrabold text-hl-brown truncate">☕ ${escapeHTML(m.displayTitle)}</p>
-              <p class="text-[10px] text-hl-brown/65 truncate">Có ${m.count} quán • Vd: ${escapeHTML(m.sampleStoreNames[0] || '')}</p>
-            </div>
-            <button
-              type="button"
-              onclick="togglePinBrandDirect(event, '${encodeURIComponent(m.brandLabel)}', '${encodeURIComponent(m.displayTitle)}')"
-              class="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg border ${isAlreadyPinned ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15 hover:bg-yellow-100'}"
-            >
-              ${isAlreadyPinned ? '📌 Đã ghim' : '📌 Ghim'}
-            </button>
-          </div>
-        `;
-      }).join('');
-
-      dropdown.classList.remove('hidden');
-    }
-
-    // 3. Khi bấm chọn 1 dòng gợi ý trong danh sách xổ xuống
-    function chooseSuggestedBrand(encodedBrandLabel, encodedDisplayTitle) {
-      const brandLabel = decodeURIComponent(encodedBrandLabel);
-      const displayTitle = decodeURIComponent(encodedDisplayTitle);
-
-      // Điền tên đầy đủ vào ô search để bạn thấy rõ quán đã chọn
-      const inputEl = document.getElementById('brandSearchInput');
-      if (inputEl) inputEl.value = displayTitle;
-      state.brandSearchQuery = displayTitle;
-
-      const clearBtn = document.getElementById('btnClearBrandSearch');
-      if (clearBtn) clearBtn.classList.remove('hidden');
-
-      // Ẩn hộp gợi ý và lọc danh sách quán theo thương hiệu đó ngay lập tức
-      const dropdown = document.getElementById('brandSuggestDropdown');
-      if (dropdown) dropdown.classList.add('hidden');
-
-      selectBrand(brandLabel);
-    }
-
-    // 4. Nút xóa nhanh nội dung ô search thương hiệu
-    function clearBrandSearchInput() {
-      const inputEl = document.getElementById('brandSearchInput');
-      if (inputEl) inputEl.value = '';
-      state.brandSearchQuery = '';
-      const clearBtn = document.getElementById('btnClearBrandSearch');
-      if (clearBtn) clearBtn.classList.add('hidden');
-      const dropdown = document.getElementById('brandSuggestDropdown');
-      if (dropdown) dropdown.classList.add('hidden');
-    }
-
-    // 5. Khi bấm nút "📌 Ghim" bên cạnh ô search thương hiệu
-    function pinCurrentSearchedBrand() {
-      const inputEl = document.getElementById('brandSearchInput');
-      const rawText = (inputEl ? inputEl.value : state.brandSearchQuery || '').trim();
-      const allBrands = getAvailableBrandSuggestions();
-
-      let targetBrand = null;
-
-      // Trường hợp A: Bạn đang gõ chữ trong ô search (vd: "high" hoặc "Highlands Coffee")
-      if (rawText) {
-        const norm = normalizeVietnamese(rawText);
-        targetBrand = allBrands.find(b =>
-          normalizeVietnamese(b.displayTitle) === norm ||
-          normalizeVietnamese(b.brandLabel) === norm ||
-          normalizeVietnamese(b.displayTitle).includes(norm)
-        );
-      }
-
-      // Trường hợp B: Ô search đang trống nhưng bạn đang bấm chọn 1 chip thương hiệu bên dưới
-      if (!targetBrand && state.selectedBrand && state.selectedBrand !== 'all') {
-        const selKey = getBrandCanonicalKey(state.selectedBrand);
-        targetBrand = allBrands.find(b => b.brandKey === selKey);
-      }
-
-      if (!targetBrand) {
-        showToast('⚠️ Hãy gõ hoặc chọn một thương hiệu (vd: Highlands) trước khi bấm Ghim!');
-        if (inputEl) inputEl.focus();
-        return;
-      }
-
-      // Lưu thương hiệu vào danh sách Ghim
-      addBrandToPinnedList(targetBrand.brandLabel, targetBrand.displayTitle);
-
-      // Ẩn hộp gợi ý nếu đang mở
-      const dropdown = document.getElementById('brandSuggestDropdown');
-      if (dropdown) dropdown.classList.add('hidden');
-    }
-
-    // 6. Ghim / Bỏ ghim trực tiếp từ nút bên trong hộp gợi ý
-    function togglePinBrandDirect(event, encodedBrandLabel, encodedDisplayTitle) {
-      if (event) event.stopPropagation();
-      const brandLabel = decodeURIComponent(encodedBrandLabel);
-      const displayTitle = decodeURIComponent(encodedDisplayTitle);
-      const key = getBrandCanonicalKey(brandLabel);
-
-      const existsIdx = (state.pinnedBrands || []).findIndex(item => getBrandCanonicalKey(item.brandLabel) === key);
-      if (existsIdx >= 0) {
-        state.pinnedBrands.splice(existsIdx, 1);
-        safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
-        renderPinnedBrandsBar();
-        handleBrandSearchInput(state.brandSearchQuery);
-        showToast(`Đã bỏ ghim ${displayTitle}`);
-      } else {
-        addBrandToPinnedList(brandLabel, displayTitle);
-        handleBrandSearchInput(state.brandSearchQuery);
-      }
-    }
-
-    // 7. Hàm lưu thương hiệu vào bộ nhớ máy & hiển thị ngay dưới ô search
-    function addBrandToPinnedList(brandLabel, displayTitle) {
-      if (!Array.isArray(state.pinnedBrands)) state.pinnedBrands = [];
-      const key = getBrandCanonicalKey(brandLabel);
-      const already = state.pinnedBrands.some(item => getBrandCanonicalKey(item.brandLabel) === key);
-
-      if (already) {
-        showToast(`📌 "${displayTitle}" đã được ghim sẵn bên dưới rồi!`);
-        selectBrand(brandLabel);
-        return;
-      }
-
-      state.pinnedBrands.push({
-        brandLabel: brandLabel,     // Tên nhóm dùng để lọc quán (vd: "Highlands")
-        displayTitle: displayTitle  // Tên hiển thị trên thẻ ghim (vd: "Highlands Coffee")
-      });
-
-      safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
-      renderPinnedBrandsBar();
-      selectBrand(brandLabel);
-      showToast(`📌 Đã ghim "${displayTitle}" ngay dưới ô tìm kiếm!`);
-    }
-
-    // 8. Hàm xóa 1 thương hiệu khỏi thanh Ghim khi bấm dấu ✕ trên thẻ ghim
-    function unpinBrandItem(event, encodedBrandLabel) {
-      if (event) event.stopPropagation();
-      const brandLabel = decodeURIComponent(encodedBrandLabel);
-      const key = getBrandCanonicalKey(brandLabel);
-      state.pinnedBrands = (state.pinnedBrands || []).filter(item => getBrandCanonicalKey(item.brandLabel) !== key);
-      safeSaveJSON(STORAGE_KEYS.PINNED_BRANDS, state.pinnedBrands);
-      renderPinnedBrandsBar();
-      showToast(`Đã gỡ ghim ${brandLabel}`);
-    }
-
-    // 9. Hàm vẽ danh sách thương hiệu đã ghim nằm ngay dưới ô search
-    function renderPinnedBrandsBar() {
-      const bar = document.getElementById('pinnedBrandsBar');
-      const listEl = document.getElementById('pinnedBrandsList');
-      if (!bar || !listEl) return;
-
-      const list = Array.isArray(state.pinnedBrands) ? state.pinnedBrands : [];
-      if (list.length === 0) {
-        bar.classList.add('hidden');
-        listEl.innerHTML = '';
-        return;
-      }
-
-      bar.classList.remove('hidden');
-      listEl.innerHTML = list.map(item => {
-        const isActive = !state.selectedGroupId && state.selectedBrand !== 'all' &&
-          getBrandCanonicalKey(state.selectedBrand) === getBrandCanonicalKey(item.brandLabel);
-        const encoded = encodeURIComponent(item.brandLabel);
-
-        return `
-          <div class="inline-flex items-center rounded-lg border text-xs font-bold overflow-hidden transition-all ${isActive ? 'bg-hl-red text-white border-hl-redDark shadow-xs' : 'bg-white text-hl-brown border-yellow-400 hover:bg-yellow-100'}">
-            <button
-              type="button"
-              onclick="selectBrand(decodeURIComponent('${encoded}'))"
-              class="px-2.5 py-1 flex items-center gap-1"
-              title="Bấm để lọc nhanh các quán ${escapeHTML(item.displayTitle)}"
-            >
-              <span>☕ ${escapeHTML(item.displayTitle)}</span>
-            </button>
-            <button
-              type="button"
-              onclick="unpinBrandItem(event, '${encoded}')"
-              class="px-1.5 py-1 text-[10px] opacity-75 hover:opacity-100 border-l ${isActive ? 'border-white/25' : 'border-yellow-300'}"
-              title="Bỏ ghim"
-            >✕</button>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // Tự động đóng hộp gợi ý khi bấm chuột/chạm ra vùng ngoài
-    document.addEventListener('click', (ev) => {
-      const dropdown = document.getElementById('brandSuggestDropdown');
-      const inputEl = document.getElementById('brandSearchInput');
-      if (!dropdown || dropdown.classList.contains('hidden')) return;
-      if (ev.target !== inputEl && !dropdown.contains(ev.target)) {
-        dropdown.classList.add('hidden');
-      }
-    });
-
 
     function selectBrand(brandKey) {
       resetStorePage();
@@ -5148,6 +4922,262 @@ function updateHeaderGpsBadge() {
       showToast('Đã khôi phục tên gốc!');
     }
 
+    // ==================== SỬA ĐỊA CHỈ QUÁN (v65) ====================
+    // Dùng khi quán bị ghim trùng địa chỉ / vị trí quán khác: sửa chữ địa chỉ và (tuỳ chọn) ghim lại tọa độ.
+    // - Quán trong data.js: lưu vào state.addressOverrides (không đụng data.js) và tọa độ vào coordOverrides.
+    // - Quán tự thêm trên máy: sửa trực tiếp trong customStores.
+    function updateEditAddressMapsLink() {
+      const btn = document.getElementById('editStoreAddressMapsBtn');
+      const storeId = (document.getElementById('editStoreAddressId') || {}).value;
+      if (!btn || !storeId) return;
+      const found = findEditableStoreById(storeId);
+      if (!found) return;
+      const nm = (state.nameOverrides && state.nameOverrides[storeId]) || found.store.name;
+      const addr = (document.getElementById('editStoreAddressInput').value || '').trim() || found.store.address || '';
+      btn.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nm}, ${addr}`.trim())}`;
+    }
+
+    function openEditStoreAddressModal(event, storeId) {
+      if (event) event.stopPropagation();
+      const found = findEditableStoreById(storeId);
+      if (!found) { showToast('Không tìm thấy quán để sửa địa chỉ.'); return; }
+      const st = found.store;
+      const displayName = (state.nameOverrides && state.nameOverrides[st.id]) || st.name;
+      document.getElementById('editStoreAddressId').value = st.id;
+      document.getElementById('editStoreAddressStoreName').textContent = displayName;
+      document.getElementById('editStoreAddressInput').value = st.address || '';
+      document.getElementById('editStoreAddressCurrent').textContent = st.address || '—';
+      document.getElementById('editStoreAddressCoords').textContent = hasRealCoords(st)
+        ? `Tọa độ đang ghim: ${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}`
+        : 'Tọa độ đang ghim: chưa có';
+      document.getElementById('editStoreAddressCoordsInput').value = '';
+      const dupBox = document.getElementById('editStoreAddressDupAlert');
+      const dup = hasRealCoords(st) ? findDuplicateStoreAtCoords(st.id, { lat: st.lat, lng: st.lng }) : null;
+      if (dupBox) {
+        if (dup) {
+          dupBox.textContent = `⚠️ Vị trí đang ghim trùng với quán "${dup.name}" (cách ${dup.distM} m). Hãy dán link / tọa độ đúng của quán này vào ô bên dưới rồi lưu.`;
+          dupBox.classList.remove('hidden');
+        } else {
+          dupBox.classList.add('hidden');
+          dupBox.textContent = '';
+        }
+      }
+      const resetBtn = document.getElementById('btnResetStoreAddress');
+      if (resetBtn) resetBtn.classList.toggle('hidden', !(found.isDefault && getAddressOverrideFor(st.id)));
+      updateEditAddressMapsLink();
+      document.getElementById('editStoreAddressModal').classList.remove('hidden');
+    }
+
+    // pinAfter = true: lưu địa chỉ xong mở luôn cửa sổ "Sửa vị trí" (có sẵn nút Tự dò tọa độ / Mở Maps) nếu chưa dán tọa độ mới
+    function saveStoreAddressOverride(event, pinAfter = false) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      const storeId = document.getElementById('editStoreAddressId').value;
+      const newAddr = document.getElementById('editStoreAddressInput').value.replace(/\s+/g, ' ').trim();
+      if (!storeId) return;
+      if (!newAddr) { showToast('Hãy nhập địa chỉ mới của quán.'); return; }
+      const found = findEditableStoreById(storeId);
+      if (!found) return;
+      const st = found.store;
+
+      const rawCoords = document.getElementById('editStoreAddressCoordsInput').value.trim();
+      let newCoords = null;
+      if (rawCoords) {
+        const diag = diagnoseMapsInput(rawCoords);
+        if (!diag.ok) {
+          showToast(`⚠️ ${diag.message || 'Link / tọa độ chưa hợp lệ. Kiểm tra lại hoặc để trống.'}`);
+          opsLog('warn', 'LINK', 'Sửa địa chỉ: link/tọa độ không hợp lệ', `quan=${st.name} ly_do=${diag.reason}`);
+          return;
+        }
+        newCoords = diag.coords;
+        const dupStore = findDuplicateStoreAtCoords(storeId, newCoords);
+        if (dupStore && !window.confirm(`⚠️ Tọa độ vừa dán (${newCoords.lat.toFixed(5)}, ${newCoords.lng.toFixed(5)}) trùng với quán "${dupStore.name}" (cách ${dupStore.distM} m).\n\nBạn vẫn chắc chắn muốn lưu cho "${st.name}" chứ?`)) {
+          return;
+        }
+      }
+
+      const oldAddr = st.address || '';
+      if (found.isDefault) {
+        const orig = (DEFAULT_STORES.find(d => d.id === storeId) || {}).address || '';
+        if (newAddr === orig) delete state.addressOverrides[storeId];
+        else state.addressOverrides[storeId] = newAddr;
+        safeSaveJSON(STORAGE_KEYS.ADDRESS_OVERRIDES, state.addressOverrides);
+      } else {
+        st.address = newAddr;
+        // Giữ nguyên tọa độ đang có (không để app tự quét lại theo địa chỉ) — trừ tọa độ OSM tự đoán thì để quét lại theo địa chỉ mới
+        if (st.geoAddr !== undefined && !isAutoGeoSource(st.geoSource)) st.geoAddr = newAddr;
+        st.updatedAtMs = Date.now();
+        safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
+      }
+      opsLog('info', 'LINK', 'Sửa địa chỉ quán', `quan=${st.name} cu="${oldAddr}" moi="${newAddr}" macDinh=${found.isDefault} ghimLai=${Boolean(newCoords)}`);
+
+      if (newCoords) {
+        const ok = applyManualCoordsToStore(storeId, newCoords, 'open_maps', false, rawCoords);
+        if (ok) verifyStoreCoord(null, storeId, true);
+      }
+
+      closeModal('editStoreAddressModal');
+      renderStoreList();
+      updateGeoUi();
+      updateDataJsStatusUi();
+      const detailOpen = state.activeModalStoreId === storeId && !document.getElementById('detailModal').classList.contains('hidden');
+      if (pinAfter && !newCoords) {
+        if (detailOpen) closeModal('detailModal');
+        openOverwriteCoordsModal(storeId);
+        showToast('Đã lưu địa chỉ — hãy ghim lại vị trí quán (Tự dò tọa độ hoặc dán link Maps).');
+        return;
+      }
+      if (detailOpen) openStoreDetailModal(storeId);
+      showToast(newCoords
+        ? `✓ Đã lưu địa chỉ & ghim lại vị trí (${newCoords.lat.toFixed(4)}, ${newCoords.lng.toFixed(4)})!`
+        : 'Đã lưu địa chỉ (giữ nguyên tọa độ). Cần ghim lại vị trí thì bấm "Lưu & ghim lại vị trí".');
+    }
+
+    function resetStoreAddressOverride() {
+      const storeId = document.getElementById('editStoreAddressId').value;
+      if (!storeId) return;
+      if (state.addressOverrides && state.addressOverrides[storeId] !== undefined) {
+        delete state.addressOverrides[storeId];
+        safeSaveJSON(STORAGE_KEYS.ADDRESS_OVERRIDES, state.addressOverrides);
+      }
+      closeModal('editStoreAddressModal');
+      renderStoreList();
+      updateGeoUi();
+      updateDataJsStatusUi();
+      if (state.activeModalStoreId === storeId && !document.getElementById('detailModal').classList.contains('hidden')) openStoreDetailModal(storeId);
+      showToast('Đã khôi phục địa chỉ gốc!');
+    }
+
+    // ==================== XUẤT data.js (v65) ====================
+    // Trình duyệt không tự ghi đè file trong GitHub được, nên app gom TOÀN BỘ quán hiện tại (data.js + quán mới thêm +
+    // các chỉnh sửa tên / địa chỉ / khu vực / ổ cắm / tọa độ) thành file data.js mới để bạn chép đè.
+    const DATAJS_BEGIN_MARK = '// ===== DANH SÁCH QUÁN: BẮT ĐẦU';
+    const DATAJS_END_MARK = '// ===== DANH SÁCH QUÁN: KẾT THÚC';
+
+    function jsQuote(str) {
+      return "'" + String(str === undefined || str === null ? '' : str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ') + "'";
+    }
+
+    function collectStoresForDataJs() {
+      const rows = [];
+      getAllBaseStores().forEach(s => {
+        const id = s.id;
+        const nameOv = state.nameOverrides && state.nameOverrides[id];
+        const areaOv = state.areaOverrides && state.areaOverrides[id];
+        const brandOv = state.brandOverrides && state.brandOverrides[id];
+        const sockOv = state.socketOverrides && state.socketOverrides[id];
+        const sizeOv = state.sizeOverrides && state.sizeOverrides[id];
+        const row = {
+          id,
+          name: (typeof nameOv === 'string' && nameOv.trim()) ? nameOv.trim() : s.name,
+          brand: (typeof brandOv === 'string' && brandOv.trim()) ? brandOv.trim() : s.brand,
+          area: (typeof areaOv === 'string' && areaOv.trim()) ? areaOv.trim() : s.area,
+          district: s.district,
+          address: s.address,
+          lat: s.lat,
+          lng: s.lng,
+          openHour: s.openHour,
+          closeHour: s.closeHour,
+          hoursText: s.hoursText,
+          storeType: s.storeType,
+          sizeCategory: (sizeOv && sizeOv.sizeCategory) ? sizeOv.sizeCategory : s.sizeCategory,
+          capacityEstimate: (sizeOv && sizeOv.capacityEstimate) ? sizeOv.capacityEstimate : s.capacityEstimate,
+          socketLevel: sockOv ? sockOv.socketLevel : s.socketLevel,
+          socketNote: sockOv ? sockOv.socketNote : s.socketNote,
+          crowdWeekday: s.crowdWeekday,
+          crowdWeekend: s.crowdWeekend
+        };
+        if (s.isCustom) row.isCustom = true;
+        if (typeof s.baselineLat === 'number' && typeof s.baselineLng === 'number'
+          && (Math.abs(s.baselineLat - s.lat) > 1e-9 || Math.abs(s.baselineLng - s.lng) > 1e-9)) {
+          row.baselineLat = s.baselineLat;
+          row.baselineLng = s.baselineLng;
+        }
+        if (s.geoSource && s.geoSource !== 'default') row.geoSource = s.geoSource;
+        if (s.geoPrecision) row.geoPrecision = s.geoPrecision;
+        if (s.geoAddr !== undefined) row.geoAddr = row.address;
+        if (s.geoV !== undefined) row.geoV = s.geoV;
+        rows.push(row);
+      });
+
+      // Giữ nguyên thứ tự cũ trong data.js; quán mới (chưa có trong data.js) nối vào cuối theo thời điểm thêm
+      const order = new Map(DEFAULT_STORES.map((d, i) => [d.id, i]));
+      const known = rows.filter(r => order.has(r.id)).sort((a, b) => order.get(a.id) - order.get(b.id));
+      const fresh = rows.filter(r => !order.has(r.id)).map((r, i) => ({ r, i, ts: Number(String(r.id).split('_')[1]) || 0 }))
+        .sort((a, b) => (a.ts - b.ts) || (a.i - b.i)).map(x => x.r);
+      return [...known, ...fresh];
+    }
+
+    function serializeStoresForDataJs(rows) {
+      const numArr = a => '[' + (Array.isArray(a) ? a : []).map(n => String(Number(n))).join(', ') + ']';
+      const out = ['const DEFAULT_STORES = ['];
+      rows.forEach((r, idx) => {
+        const props = [
+          ['id', jsQuote(r.id)], ['name', jsQuote(r.name)], ['brand', jsQuote(r.brand)], ['area', jsQuote(r.area)],
+          ['district', jsQuote(r.district)], ['address', jsQuote(r.address)],
+          ['lat', String(r.lat)], ['lng', String(r.lng)],
+          ['openHour', String(r.openHour)], ['closeHour', String(r.closeHour)], ['hoursText', jsQuote(r.hoursText)],
+          ['storeType', jsQuote(r.storeType)], ['sizeCategory', jsQuote(r.sizeCategory)], ['capacityEstimate', jsQuote(r.capacityEstimate)],
+          ['socketLevel', jsQuote(r.socketLevel)], ['socketNote', jsQuote(r.socketNote)],
+          ['crowdWeekday', numArr(r.crowdWeekday)], ['crowdWeekend', numArr(r.crowdWeekend)]
+        ];
+        if (r.isCustom) props.push(['isCustom', 'true']);
+        if (r.baselineLat !== undefined) { props.push(['baselineLat', String(r.baselineLat)]); props.push(['baselineLng', String(r.baselineLng)]); }
+        if (r.geoSource) props.push(['geoSource', jsQuote(r.geoSource)]);
+        if (r.geoPrecision) props.push(['geoPrecision', jsQuote(r.geoPrecision)]);
+        if (r.geoAddr !== undefined) props.push(['geoAddr', jsQuote(r.geoAddr)]);
+        if (r.geoV !== undefined) props.push(['geoV', String(r.geoV)]);
+        out.push('      {');
+        out.push(props.filter(([k]) => !(k === 'brand' && !r.brand)).map(([k, v]) => `        ${k}: ${v}`).join(',\n'));
+        out.push('      }' + (idx < rows.length - 1 ? ',' : ''));
+      });
+      out.push('    ];');
+      return out.join('\n');
+    }
+
+    function updateDataJsStatusUi() {
+      const el = document.getElementById('dataJsStatusText');
+      if (!el) return;
+      const all = getAllBaseStores();
+      const inFile = new Set(DEFAULT_STORES.map(d => d.id));
+      const fresh = all.filter(s => !inFile.has(s.id)).length;
+      el.textContent = fresh > 0
+        ? `Hiện có ${all.length} quán: ${all.length - fresh} đã nằm trong data.js, ${fresh} quán mới CHƯA có trong data.js. Bấm nút trên rồi chép đè file data.js lên GitHub để lưu vĩnh viễn (tên / địa chỉ / tọa độ đã sửa cũng được gộp vào).`
+        : `Hiện có ${all.length} quán, tất cả đã nằm trong data.js. Tên / địa chỉ / tọa độ bạn đã sửa trên máy cũng được gộp vào khi xuất.`;
+    }
+
+    async function exportDataJs() {
+      try {
+        const rows = collectStoresForDataJs();
+        const block = serializeStoresForDataJs(rows);
+        let source = '';
+        try {
+          const res = await fetch('data.js?ts=' + Date.now(), { cache: 'no-store' });
+          if (res.ok) source = await res.text();
+        } catch (e) { /* mở từ file:// hoặc mất mạng: dùng chế độ xuất riêng khối danh sách quán */ }
+
+        const bIdx = source.indexOf(DATAJS_BEGIN_MARK);
+        const eIdx = source.indexOf(DATAJS_END_MARK);
+        let fullText;
+        let filename;
+        if (bIdx >= 0 && eIdx > bIdx) {
+          const beginLineEnd = source.indexOf('\n', bIdx);
+          fullText = source.slice(0, beginLineEnd + 1) + block + '\n' + source.slice(eIdx);
+          filename = 'data.js';
+        } else {
+          fullText = `${DATAJS_BEGIN_MARK} (dán đè toàn bộ phần giữa 2 dòng đánh dấu trong data.js) =====\n${block}\n${DATAJS_END_MARK} =====\n`;
+          filename = 'data-danh-sach-quan.js';
+        }
+        triggerFileDownload(new Blob([fullText], { type: 'text/javascript;charset=utf-8' }), filename);
+        opsLog('info', 'DATAJS', 'Xuất data.js', `quan=${rows.length} file=${filename} dung_data_js_hien_tai=${filename === 'data.js'}`);
+        showToast(filename === 'data.js'
+          ? `Đã xuất data.js (${rows.length} quán) — chép đè lên file data.js trong GitHub!`
+          : `Không đọc được data.js hiện tại nên đã xuất riêng danh sách ${rows.length} quán (data-danh-sach-quan.js) — dán vào giữa 2 dòng đánh dấu trong data.js.`);
+      } catch (err) {
+        opsLog('error', 'DATAJS', 'Lỗi xuất data.js', String(err && err.message || err));
+        showBanner('error', 'Không thể xuất data.js', 'Trình duyệt chặn tải file tự động hoặc có lỗi khi gom danh sách quán.');
+      }
+    }
+
     // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v62) ====================
     const CROWD_CLUSTERS = {
       MALL_RETAIL: {
@@ -5882,88 +5912,6 @@ function classifyStoreCluster(store) {
       }
     }
 
-// =========================================================================
-// CODE MỚI: ĐỒNG BỘ LIVE REALTIME (NÚT REQUEST) — đã gỡ tính năng "Dự đoán không gian (Open-Meteo)" ở v65
-// =========================================================================
-
-
-let lastCrowdRequestTimestampMs = 0; // Mốc thời gian bấm Request gần nhất
-
-// Hàm định dạng số giây còn lại thành dạng MM:SS (Ví dụ: 599 giây -> "09:59")
-function formatCountdownMMSS(remainingMs) {
-  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
-
-// 2. HÀM CẬP NHẬT BIỂU ĐỒ & TRẠNG THÁI ĐÔNG KHÁCH THEO GIỜ LIVE REALTIME (NÚT 🔄 REQUEST)
-function reRequestCrowdStats(fromModal = false, silentToast = false) {
-  // Lấy chính xác thời gian thực tế hiện tại trên máy (Giờ, Phút, Giây, Thứ trong tuần)
-  const now = new Date();
-  lastCrowdRequestTimestampMs = now.getTime();
-
-  const pad = (n) => String(n).padStart(2, '0');
-  const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-  const currentHourFloat = now.getHours() + now.getMinutes() / 60;
-  const isTodayWeekend = (now.getDay() === 0 || now.getDay() === 6);
-
-  // Xóa bỏ giờ giả lập cũ, ép toàn bộ app về đúng giờ thực tế hiện tại
-  state.simulatedHour = null;
-
-  if (typeof renderTimeSimulatorChips === 'function') {
-    renderTimeSimulatorChips();
-  }
-  if (typeof updateRealtimeClock === 'function') {
-    updateRealtimeClock();
-  }
-
-  // Tính lại mật độ đông khách & vẽ lại toàn bộ danh sách thẻ quán bên ngoài
-  if (typeof renderStoreList === 'function') {
-    renderStoreList();
-  }
-
-  // Nếu cửa sổ "Biểu đồ giờ" đang mở -> cập nhật ngay biểu đồ cột + dòng trạng thái thực tế
-  let chartUpdatedMsg = '';
-  const detailModal = document.getElementById('detailModal');
-  if (state.activeModalStoreId && detailModal && !detailModal.classList.contains('hidden')) {
-    state.modalChartDayType = isTodayWeekend ? 'weekend' : 'weekday';
-    state.modalChartDayIdx = getTodayDayIdx();
-    const currentStore = getEnrichedStores().find(s => s.id === state.activeModalStoreId);
-    if (currentStore) {
-      const liveCrowd = evaluateStoreCrowd(currentStore);
-
-      if (typeof renderModalCrowdChart === 'function') {
-        renderModalCrowdChart();
-      }
-
-      // Hiệu ứng nháy sáng nhẹ ở khung biểu đồ để nhận biết dữ liệu vừa làm mới
-      const chartBox = document.getElementById('modalCrowdChart') || detailModal.querySelector('.bg-hl-cream');
-      if (chartBox) {
-        chartBox.style.transition = 'opacity 0.2s ease';
-        chartBox.style.opacity = '0.45';
-        setTimeout(() => { chartBox.style.opacity = '1'; }, 180);
-      }
-
-      chartUpdatedMsg = ` • Trạng thái lúc ${pad(now.getHours())}:${pad(now.getMinutes())}: "${liveCrowd.gmapsLiveTitle}" (${liveCrowd.dineInPct}% bàn)`;
-    }
-  }
-
-  // Đổi chữ xác nhận trên nút Request
-  document.querySelectorAll('#reRequestBtnText').forEach(el => {
-    el.textContent = `✓ Đã cập nhật (${pad(now.getHours())}:${pad(now.getMinutes())})`;
-    setTimeout(() => {
-      el.textContent = '🔄 Request';
-    }, 2800);
-  });
-
-  opsLog('info', 'REREQUEST', `Request đồng bộ biểu đồ & trạng thái live${chartUpdatedMsg}`, `gio=${timeStr} hourFloat=${currentHourFloat.toFixed(2)} weekend=${isTodayWeekend}`);
-  if (!silentToast) {
-    showToast(`✅ Đã Request lúc ${timeStr}${chartUpdatedMsg}`);
-  }
-}
-
     // Kiểm tra tọa độ thực: so sánh chéo 4 nguồn (Tìm • Biểu đồ giờ • Map Live • Mở Maps)
     async function runRealCoordinateComparison(forceReopen = true) {
       const origin = getReferenceLocationForAudit();
@@ -6295,6 +6243,7 @@ function reRequestCrowdStats(fromModal = false, silentToast = false) {
                 <button type="button" onclick="togglePinStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors ${isPinned(store.id) ? 'bg-yellow-300 text-yellow-950 border-yellow-500' : 'bg-hl-sand text-hl-brown border-hl-brown/15'}">${isPinned(store.id) ? '⭐ Đã ghim' : '☆ Ghim'}</button>
                 <button type="button" onclick="openEditStoreSizeModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">📐 Quy mô</button>
                 <button type="button" onclick="openEditStoreNameModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-hl-sand text-hl-brown border border-hl-brown/15">✏️ Edit</button>
+                <button type="button" onclick="openEditStoreAddressModal(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-sky-100 text-sky-950 border border-sky-300" title="Sửa địa chỉ / ghim lại vị trí">📍 Địa chỉ</button>
                 <button type="button" onclick="deleteStore(event, '${store.id}')" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-red-50 text-hl-red border border-red-200">🗑️</button>
               </div>
               <p onclick="openStoreDetailModal('${store.id}')" class="text-xs text-hl-brown/75 leading-relaxed cursor-pointer break-words">${escapeHTML(store.address)}</p>
@@ -6393,6 +6342,7 @@ function buildShopeeFoodUrl(store) {
       updateModalPinButton(store.id);
       document.getElementById('btnPinStoreModal').onclick = (e) => togglePinStore(e, store.id);
       document.getElementById('btnEditNameModal').onclick = (e) => openEditStoreNameModal(e, store.id);
+      document.getElementById('btnEditAddressModal').onclick = (e) => openEditStoreAddressModal(e, store.id);
       document.getElementById('btnDeleteStoreModal').onclick = (e) => deleteStore(e, store.id);
       document.getElementById('btnAddToGroupModal').onclick = () => { closeModal('detailModal'); openGroupTransferModal({ brandKeys: [store.brandKey], label: `Nhóm "${store.brand}" (chứa ${store.name})`, sourceType: 'store', sourceGroupId: null, mode: 'copy' }); };
       document.getElementById('btnEditSizeModal').onclick = (e) => openEditStoreSizeModal(e, store.id);
@@ -6940,6 +6890,7 @@ function buildShopeeFoodUrl(store) {
         sizeOverrides: state.sizeOverrides,
         pinnedStoreIds: state.pinnedStoreIds,
         areaOverrides: state.areaOverrides,
+        addressOverrides: state.addressOverrides,
         coordOverrides: state.coordOverrides,
         verifiedCoords: state.verifiedCoords,
         manualFlaggedCoords: state.manualFlaggedCoords,
@@ -7059,6 +7010,8 @@ function buildShopeeFoodUrl(store) {
             state.sizeOverrides = parsed.sizeOverrides || {};
             state.pinnedStoreIds = Array.isArray(parsed.pinnedStoreIds) ? parsed.pinnedStoreIds : [];
             state.areaOverrides = (parsed.areaOverrides && typeof parsed.areaOverrides === 'object') ? parsed.areaOverrides : {};
+            state.addressOverrides = (parsed.addressOverrides && typeof parsed.addressOverrides === 'object' && !Array.isArray(parsed.addressOverrides)) ? parsed.addressOverrides : {};
+            safeSaveJSON(STORAGE_KEYS.ADDRESS_OVERRIDES, state.addressOverrides);
             state.coordOverrides = (parsed.coordOverrides && typeof parsed.coordOverrides === 'object') ? parsed.coordOverrides : {};
             state.verifiedCoords = (parsed.verifiedCoords && typeof parsed.verifiedCoords === 'object') ? parsed.verifiedCoords : {};
             state.manualFlaggedCoords = (parsed.manualFlaggedCoords && typeof parsed.manualFlaggedCoords === 'object') ? parsed.manualFlaggedCoords : {};
@@ -7099,6 +7052,8 @@ function buildShopeeFoodUrl(store) {
             state.sizeOverrides = Object.assign({}, state.sizeOverrides, parsed.sizeOverrides || {});
             state.pinnedStoreIds = Array.from(new Set([...state.pinnedStoreIds, ...(Array.isArray(parsed.pinnedStoreIds) ? parsed.pinnedStoreIds : [])]));
             state.areaOverrides = Object.assign({}, state.areaOverrides, (parsed.areaOverrides && typeof parsed.areaOverrides === 'object') ? parsed.areaOverrides : {});
+            state.addressOverrides = Object.assign({}, state.addressOverrides, (parsed.addressOverrides && typeof parsed.addressOverrides === 'object' && !Array.isArray(parsed.addressOverrides)) ? parsed.addressOverrides : {});
+            safeSaveJSON(STORAGE_KEYS.ADDRESS_OVERRIDES, state.addressOverrides);
             state.coordOverrides = mergeCoordOverrideMaps(state.coordOverrides, (parsed.coordOverrides && typeof parsed.coordOverrides === 'object') ? parsed.coordOverrides : {});
             state.verifiedCoords = mergeStampedMaps(state.verifiedCoords, (parsed.verifiedCoords && typeof parsed.verifiedCoords === 'object') ? parsed.verifiedCoords : {}, 'verifiedAtMs');
             state.manualFlaggedCoords = mergeStampedMaps(state.manualFlaggedCoords, (parsed.manualFlaggedCoords && typeof parsed.manualFlaggedCoords === 'object') ? parsed.manualFlaggedCoords : {}, 'flaggedAtMs');
@@ -7211,7 +7166,7 @@ function buildShopeeFoodUrl(store) {
         el.classList.toggle('font-medium', key !== tabName);
       });
       if (tabName === 'journal') { renderJournalList(); renderRetentionUI(); }
-      else if (tabName === 'settings') renderHiddenStoresCard();
+      else if (tabName === 'settings') { renderHiddenStoresCard(); updateDataJsStatusUi(); }
       else if (tabName === 'explore') centerStorePageStrips();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -7494,12 +7449,12 @@ function buildShopeeFoodUrl(store) {
       };
       state.customStores.unshift(newStoreObj);
       safeSaveJSON(STORAGE_KEYS.CUSTOM_STORES, state.customStores);
-      closeModal('addStoreModal'); renderBrandChips(); renderStoreList(); populateStoreSelect();
+      closeModal('addStoreModal'); renderBrandChips(); renderStoreList(); populateStoreSelect(); updateDataJsStatusUi();
       if (!hasExplicitCoords) {
-        showToast(`Đã thêm "${name}" — đang tự dò tọa độ theo địa chỉ...`);
+        showToast(`Đã thêm "${name}" — đang tự dò tọa độ theo địa chỉ... (Cài đặt → Xuất data.js để đưa vào data.js)`);
         geocodePendingStores(false);
       } else {
-        showToast(`Đã thêm "${name}" với tọa độ chuẩn!`);
+        showToast(`Đã thêm "${name}" với tọa độ chuẩn! (Cài đặt → Xuất data.js để đưa vào data.js)`);
       }
     }
 // =========================================================================
@@ -8066,6 +8021,8 @@ startRealtimeClock();
       state.pinnedBrands = Array.isArray(rawPinnedBrands) ? rawPinnedBrands : [];
 
       state.areaOverrides = safeLoadJSON(STORAGE_KEYS.AREA_OVERRIDES, {});
+      const rawAddrOv = safeLoadJSON(STORAGE_KEYS.ADDRESS_OVERRIDES, {});
+      state.addressOverrides = (rawAddrOv && typeof rawAddrOv === 'object' && !Array.isArray(rawAddrOv)) ? rawAddrOv : {};
       state.coordOverrides = safeLoadJSON(STORAGE_KEYS.COORD_OVERRIDES, {});
       state.verifiedCoords = safeLoadJSON(STORAGE_KEYS.VERIFIED_COORDS, {});
       state.manualFlaggedCoords = safeLoadJSON(STORAGE_KEYS.MANUAL_FLAGGED_COORDS, {});
@@ -8120,6 +8077,7 @@ startRealtimeClock();
       renderJournalList();
       renderRetentionUI();
       renderHiddenStoresCard();
+      updateDataJsStatusUi();
       applyRestoredView();
       // Tự động nhận diện các quán đã được bạn dán/sửa tọa độ thủ công trước đó (geoSource === 'manual') để đánh dấu xác thực, không báo sai lặp lại
       let autoVerifiedCount = 0;
