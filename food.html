@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#C2571A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Đồ ăn ngon</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: { extend: {
+        fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+        colors: { hl: { red: '#B22830', brown: '#53382C', brownLight: '#7A5646', cream: '#FAF6F2', sand: '#F1E8DF', gold: '#D4A359' },
+                  app: { DEFAULT: '#C2571A', dark: '#9C4413', soft: '#FBEBDD' } }
+      } }
+    }
+  </script>
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body { background-color: #FAF6F2; color: #2D1E17; font-family: 'Inter', sans-serif; overscroll-behavior-y: none; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    .field { width: 100%; background: #fff; border: 1px solid rgba(83,56,44,.2); border-radius: .75rem; padding: .6rem .75rem; font-size: .8rem; color: #2D1E17; }
+    .field:focus { outline: 2px solid #C2571A; outline-offset: 0; border-color: transparent; }
+    .chips { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+    .chips > * { flex-shrink: 0; white-space: nowrap; }
+  </style>
+</head>
+<body class="antialiased selection:bg-app selection:text-white">
+
+  <!-- ==================== HEADER (cam: màu riêng của app Đồ ăn ngon) ==================== -->
+  <div class="sticky top-0 z-[1000] shadow-md">
+    <header class="bg-app text-white">
+      <div class="max-w-lg mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 shrink-0 text-lg">🍜</div>
+          <div class="min-w-0">
+            <h1 class="text-base font-bold leading-tight tracking-tight truncate">Đồ ăn ngon</h1>
+            <p id="foodHeaderStat" class="text-[11px] text-white/85 mt-0.5">Đang tải...</p>
+          </div>
+        </div>
+        <a href="./index.html" title="Về Trang chủ chọn app" aria-label="Về Trang chủ"
+           class="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-white bg-white/15 hover:bg-white/25 active:scale-95 transition-all border border-white/25 px-2.5 py-1.5 rounded-xl">
+          <span>🏠</span><span>Trang chủ</span>
+        </a>
+      </div>
+    </header>
+  </div>
+
+  <main class="max-w-lg mx-auto px-4 pt-3">
+
+    <!-- ==================== TAB 1: BẢN ĐỒ (quán ngon nhóm theo tỉnh thành, mở Google Maps thật) ==================== -->
+    <section id="tabMap" class="space-y-3">
+      <div class="flex gap-2">
+        <button id="gpsBtn" type="button" class="flex-1 text-xs font-extrabold px-3 py-2.5 rounded-xl bg-app text-white active:scale-95">📍 GPS Maps: vị trí của tôi</button>
+        <button id="gpsOff" type="button" class="hidden shrink-0 text-xs font-bold px-3 py-2.5 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">✖ Tắt</button>
+      </div>
+      <div id="gpsBanner" class="hidden bg-app-soft border border-app/25 rounded-2xl p-3 text-xs text-hl-brown space-y-2"></div>
+      <input id="foodSearch" type="search" class="field" placeholder="🔍 Tìm tên quán, món..." autocomplete="off">
+      <div id="foodChips" class="chips" aria-label="Lọc theo tỉnh thành"></div>
+      <div id="foodPagerTop"></div>
+      <div id="foodList" class="space-y-2.5"></div>
+      <div id="foodPagerBottom" class="pb-2"></div>
+    </section>
+
+    <!-- ==================== TAB 2: GHIM QUÁN MỚI ==================== -->
+    <section id="tabAdd" class="hidden space-y-3">
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">📌 Ghim quán mới</h2>
+        <input id="pinLink" type="text" class="field" placeholder="Dán link Google Maps (kể cả link rút gọn) hoặc toạ độ 10.77, 106.69" autocomplete="off">
+        <p id="pinHint" class="text-[11px] text-hl-brown/70 leading-snug">Cách nhanh: mở Google Maps → chọn quán → Chia sẻ → Sao chép liên kết → dán vào đây. Link dài tự đọc được toạ độ (để hiện khoảng cách); link rút gọn vẫn lưu và mở được.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="pinName" type="text" class="field" placeholder="Tên quán" maxlength="80" autocomplete="off">
+          <input id="pinProvince" type="text" list="provinceList" class="field" placeholder="Tỉnh / thành" maxlength="30" autocomplete="off">
+        </div>
+        <input id="pinNote" type="text" class="field" placeholder="Món ngon / ghi chú (không bắt buộc)" maxlength="140" autocomplete="off">
+        <datalist id="provinceList"></datalist>
+        <div class="flex items-center gap-2">
+          <button id="pinGps" type="button" class="text-xs font-bold px-3 py-2.5 rounded-xl bg-app-soft text-app border border-app/20 active:scale-95">📍 Vị trí của tôi</button>
+          <span id="pinCoord" class="flex-1 text-[11px] font-semibold text-hl-brown/70 truncate">Chưa có toạ độ</span>
+          <button id="pinSave" type="button" class="text-xs font-extrabold px-4 py-2.5 rounded-xl bg-app text-white active:scale-95">Ghim</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CÀI ĐẶT ==================== -->
+    <section id="tabSettings" class="hidden space-y-4 pb-4">
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">🏙️ Tỉnh thành</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Tạo tỉnh thành để gom các quán chung một nhóm. Xóa tỉnh thành thì các quán bên trong chuyển sang "Khác" (quán không bị xóa). Đổi tỉnh cho từng quán ngay trên thẻ quán.</p>
+        <div class="flex gap-2">
+          <input id="provNew" type="text" class="field" placeholder="Tên tỉnh / thành mới" maxlength="30" autocomplete="off">
+          <button id="provAdd" type="button" class="shrink-0 text-xs font-extrabold px-4 rounded-xl bg-app text-white active:scale-95">Tạo</button>
+        </div>
+        <div id="provManage" class="divide-y divide-hl-brown/10"></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">📊 Thống kê</h2>
+        <p id="foodStats" class="text-xs text-hl-brown/80 leading-relaxed"></p>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnRestoreSamples" type="button" class="text-xs font-bold px-3 py-2 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">Hiện lại ghim mẫu</button>
+          <button id="btnClearMine" type="button" class="text-xs font-bold px-3 py-2 rounded-xl bg-red-50 text-red-700 border border-red-200">Xóa tất cả ghim của tôi</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">🧾 Xuất file dữ liệu cứng (GitHub)</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Gộp toàn bộ quán mẫu + quán bạn mới ghim thành tệp <code>data-food.js</code> để tải chép đè lên GitHub, giúp giải phóng bộ nhớ LocalStorage.</p>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnExportDataFoodJs" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-app text-white active:scale-95">🧾 Xuất data-food.js</button>
+          <button id="btnResetTempFood" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 active:scale-95">🔄 Dọn bộ nhớ tạm &amp; Nhận dữ liệu mới từ GitHub</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-1.5">
+        <h2 class="text-sm font-extrabold text-hl-brown">💾 Sao lưu & Nhật ký</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Sao lưu chung và Nhật ký chung của cả 3 app nằm ở Trang chủ.</p>
+        <a href="./index.html" class="inline-block text-xs font-bold px-3 py-2 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">🏠 Mở Trang chủ</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== THANH ĐIỀU HƯỚNG DƯỚI ==================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-[1000] bg-white border-t border-hl-brown/10 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] safe-bottom">
+    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <button type="button" data-tab="map" class="navbtn flex flex-col items-center justify-center gap-0.5 text-app font-bold transition-colors">
+        <span class="text-lg leading-none">🗺️</span><span class="text-[11px]">Bản đồ</span>
+      </button>
+      <button type="button" data-tab="add" class="navbtn flex flex-col items-center justify-center gap-0.5 text-hl-brown/55 font-medium transition-colors">
+        <span class="text-lg leading-none">📌</span><span class="text-[11px]">Ghim quán</span>
+      </button>
+      <button type="button" data-tab="settings" class="navbtn flex flex-col items-center justify-center gap-0.5 text-hl-brown/55 font-medium transition-colors">
+        <span class="text-lg leading-none">⚙️</span><span class="text-[11px]">Cài đặt</span>
+      </button>
+    </div>
+  </nav>
+
+
+  <!-- ==================== MODAL CẢNH BÁO DỌN BỘ NHỚ TẠM ==================== -->
+  <div id="resetTempModal" role="alertdialog" aria-modal="true" aria-labelledby="resetTempTitle"
+       class="hidden fixed inset-0 z-[1100] bg-black/65 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl border-2 border-red-500 relative">
+      <button id="btnResetTempCloseX" type="button" aria-label="Đóng"
+              class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-sm flex items-center justify-center">✕</button>
+      <div class="flex items-start gap-3 pr-7">
+        <div class="w-11 h-11 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center text-2xl shrink-0">🚨</div>
+        <div>
+          <h3 id="resetTempTitle" class="text-base font-extrabold text-red-700 leading-snug">CẢNH BÁO NGHIÊM TRỌNG</h3>
+          <p class="text-xs font-semibold text-hl-brown leading-relaxed mt-1.5">
+            Bạn có chắc muốn xóa dữ liệu tạm không. nếu xóa data của Đồ ăn ngon, Báo mới sẽ mất, hãy backup xuất data trước khi bấm vào !
+          </p>
+        </div>
+      </div>
+      <div class="mt-3 bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-950 leading-snug">
+        Thao tác này sẽ xóa toàn bộ quán ăn bạn thêm tạm trên trình duyệt, tỉnh thành tùy chỉnh và danh sách ẩn để tải lại dữ liệu gốc mới nhất từ <code>data-food.js</code> trên GitHub.
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button id="btnResetTempCancel" type="button" class="text-xs font-extrabold py-3 px-3 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/20 active:scale-95">Cancel</button>
+        <button id="btnResetTempConfirm" type="button" class="text-xs font-extrabold py-3 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white active:scale-95">Xác nhận xóa &amp; Tải mới</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thứ tự nạp: cầu nối chung -> dữ liệu chung -> logic riêng của app Đồ ăn. KHÔNG nạp coffee.js / news.js. -->
+  <script src="./shared-core.js"></script>
+  <script src="./data-food.js"></script>
+  <script src="./food.js"></script>
+</body>
+</html>

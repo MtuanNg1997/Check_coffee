@@ -1,0 +1,4 @@
+các file ảnh trong mục này không được xóa hoặc bỏ vì nó là logo của toàn bộ page - xóa sẽ mất logo của app
+
+nếu không mở đươc file data của 3 app riêng 
+chọn chuột phải vào data bất kì → tab General → kéo xuống dưới cùng click Unblock

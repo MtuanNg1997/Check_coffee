@@ -2,1586 +2,304 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#B22830">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#53382C">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <!-- PWA & Favicon Logo Coffee Tracking (hiển thị chuẩn trên Chrome Android & Màn hình chính) -->
-  <link id="appFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23B22830'/%3E%3Crect x='24' y='24' width='464' height='464' rx='94' fill='none' stroke='%23FAF6F2' stroke-opacity='0.22' stroke-width='10'/%3E%3Cg fill='none' stroke='%23FAF6F2' stroke-width='26' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M144 212h184v112a64 64 0 0 1-64 64h-56a64 64 0 0 1-64-64V212z' fill='%23FAF6F2' fill-opacity='0.14'/%3E%3Cpath d='M328 232h28a44 44 0 0 1 0 88h-28'/%3E%3Cpath d='M124 416h244'/%3E%3Cpath d='M192 132v34M236 116v50M280 132v34' stroke='%23D4A359'/%3E%3C/g%3E%3C/svg%3E">
-  <link id="appAppleTouchIcon" rel="apple-touch-icon" href="">
-  <link id="appManifestLink" rel="manifest" href="">
-  <title>Coffee Tracking - Tìm Quán, Giờ Vắng, Quy Mô & Ổ Cắm</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-          },
-          colors: {
-            hl: {
-              red: '#B22830',
-              redDark: '#8E1E24',
-              brown: '#53382C',
-              brownLight: '#7A5646',
-              cream: '#FAF6F2',
-              sand: '#F1E8DF',
-              gold: '#D4A359'
-            }
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Góc Quen</title>
+
+  <!-- =========================================================================
+       TRANG CHỦ (LAUNCHER)
+       - Chỉ tải đúng 2 thứ: file này + shared-core.js (rất nhẹ).
+       - KHÔNG tải coffee.js / news.js / food.js / data.js: chỉ khi bạn bấm vào 1 app,
+         trình duyệt mới chuyển sang trang đó (coffee.html / news.html / food.html) và tải đúng file của app đó.
+       - Không dùng Tailwind CDN ở đây để trang chủ mở tức thì, kể cả khi mạng yếu.
+       ========================================================================= -->
   <style>
-    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    :root { --brown:#53382C; --brown-l:#7A5646; --cream:#FAF6F2; --sand:#F1E8DF; --ink:#2D1E17; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; }
     body {
-      background-color: #FAF6F2; color: #2D1E17; font-family: 'Inter', sans-serif;
-      overscroll-behavior-y: none; padding-bottom: calc(80px + env(safe-area-inset-bottom));
+      background: var(--cream); color: var(--ink);
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh; padding-bottom: calc(28px + env(safe-area-inset-bottom));
     }
-    .brand-hscroll {
-      overflow-x: auto; scrollbar-width: thin;
-      scrollbar-color: rgba(83, 56, 44, 0.35) rgba(241, 232, 223, 0.7); scroll-behavior: smooth;
+    header {
+      background: var(--brown); color: #fff;
+      padding: calc(18px + env(safe-area-inset-top)) 16px 20px;
     }
-    .brand-hscroll::-webkit-scrollbar { height: 6px; }
-    .brand-hscroll::-webkit-scrollbar-track { background: rgba(241, 232, 223, 0.7); border-radius: 9999px; }
-    .brand-hscroll::-webkit-scrollbar-thumb { background: rgba(83, 56, 44, 0.38); border-radius: 9999px; }
-    .brand-hscroll::-webkit-scrollbar-thumb:hover { background: rgba(178, 40, 48, 0.65); }
-    /* Dải nút phân trang: giống dải Thương hiệu, luôn hiện thanh cuộn ngang */
-    .page-hscroll { overflow-x: scroll; }
-    /* Thanh trượt ngang gọn cho hàng nút thao tác trên thẻ quán (fix tràn khung Android) */
-    .card-actions-hscroll {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-      overflow-x: auto;
-      max-width: 100%;
-      padding-bottom: 3px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(83, 56, 44, 0.3) rgba(241, 232, 223, 0.5);
-      -webkit-overflow-scrolling: touch;
+    .wrap { max-width: 32rem; margin: 0 auto; }
+    header h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+    header p { margin: 4px 0 0; font-size: 12px; opacity: .8; }
+    main { padding: 16px; }
+    .section-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--brown-l); margin: 4px 2px 10px; }
+    #appGrid { display: grid; gap: 12px; }
+
+    .app-card {
+      position: relative; display: flex; align-items: center; gap: 14px; text-decoration: none; color: #fff;
+      border-radius: 20px; padding: 18px 16px; box-shadow: 0 6px 18px rgba(45,30,23,.16);
+      transition: transform .12s ease, box-shadow .12s ease; overflow: hidden;
     }
-    .card-actions-hscroll::-webkit-scrollbar { height: 4px; }
-    .card-actions-hscroll::-webkit-scrollbar-track { background: rgba(241, 232, 223, 0.5); border-radius: 9999px; }
-    .card-actions-hscroll::-webkit-scrollbar-thumb { background: rgba(83, 56, 44, 0.32); border-radius: 9999px; }
-    .card-actions-hscroll > * { flex-shrink: 0; white-space: nowrap; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-    @keyframes slideUp {
-      from { transform: translateY(100%); opacity: 0; }
-      to { transform: translateY(0); opacity: 1; }
+    .app-card:active { transform: scale(.98); }
+    .app-card:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .app-card::after { content: ''; position: absolute; right: -30px; top: -30px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255,255,255,.1); }
+    .app-icon {
+      flex: none; width: 56px; height: 56px; border-radius: 16px; font-size: 30px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.28);
     }
-    .animate-slide-up { animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .app-body { min-width: 0; flex: 1; }
+    .app-name { font-size: 17px; font-weight: 800; line-height: 1.2; }
+    .app-desc { font-size: 12px; opacity: .88; margin-top: 3px; line-height: 1.35; }
+    .app-go { flex: none; font-size: 22px; font-weight: 800; opacity: .9; }
+    .badge-last {
+      display: inline-block; margin-top: 7px; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 9999px;
+      background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.25);
+    }
+
+    .panel { margin-top: 22px; background: #fff; border: 1px solid rgba(83,56,44,.14); border-radius: 18px; padding: 14px; }
+    .panel h2 { margin: 0 0 4px; font-size: 14px; font-weight: 800; color: var(--brown); }
+    .panel p { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: rgba(83,56,44,.8); }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      font: inherit; font-size: 12px; font-weight: 800; padding: 10px 14px; border-radius: 12px; cursor: pointer;
+      border: 1px solid rgba(83,56,44,.2); background: var(--sand); color: var(--brown);
+    }
+    .btn.primary { background: var(--brown); color: #fff; border-color: var(--brown); }
+    .btn:active { transform: scale(.97); }
+    #restoreMsg { margin-top: 8px; font-size: 12px; font-weight: 700; min-height: 1em; }
+    /* Thanh đo dung lượng LocalStorage & trạng thái dữ liệu chưa xuất file */
+    .storage-box { margin-top: 16px; background: #fff; border: 1px solid rgba(83,56,44,.14); border-radius: 18px; padding: 14px; }
+    .storage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .storage-head h2 { margin: 0; font-size: 13px; font-weight: 800; color: var(--brown); }
+    .storage-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 9999px; }
+    .storage-badge.ok { background: #dcfce7; color: #15803d; }
+    .storage-badge.warn { background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; }
+    .storage-bar-wrap { position: relative; height: 10px; background: var(--sand); border-radius: 9999px; overflow: hidden; margin: 6px 0; }
+    .storage-bar-fill { height: 100%; border-radius: 9999px; transition: width .25s ease, background .25s ease; }
+    .storage-bar-limit { position: absolute; left: 60%; top: 0; bottom: 0; width: 2px; background: #b45309; opacity: .75; }
+    .storage-meta { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--brown); margin-bottom: 6px; }
+    .storage-warn-note { display: none; font-size: 11px; font-weight: 700; color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; padding: 7px 10px; margin: 6px 0; line-height: 1.4; }
+    .storage-warn-note.show { display: block; }
+    .local-pending { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(83,56,44,.16); font-size: 12px; color: var(--ink); }
+    .local-pending-title { font-weight: 800; color: var(--brown); margin-bottom: 5px; }
+    .local-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .local-tag { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9999px; background: var(--sand); color: var(--brown); }
+    .local-tag.active { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    /* Trang nhật ký */
+    #logPage { position: fixed; inset: 0; z-index: 50; background: var(--cream); overflow-y: auto; display: none; }
+    #logPage.open { display: block; }
+    .log-top { position: sticky; top: 0; background: var(--brown); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; display: flex; align-items: center; gap: 10px; z-index: 2; }
+    .log-top h2 { margin: 0; font-size: 14px; font-weight: 800; flex: 1; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .chip { font: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 9999px; border: 1px solid rgba(83,56,44,.25); background: #fff; color: var(--brown); cursor: pointer; }
+    .chip.on { background: var(--brown); color: #fff; border-color: var(--brown); }
+    #logList { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4; padding-bottom: 40px; }
+    .logrow { background: #fff; border: 1px solid rgba(83,56,44,.14); border-left-width: 4px; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; word-break: break-word; }
+    .logrow.info { border-left-color: #94a3b8; } .logrow.warn { border-left-color: #f59e0b; background: #fffbeb; } .logrow.error { border-left-color: #dc2626; background: #fef2f2; }
+    .logrow small { color: rgba(83,56,44,.6); display: block; }
+    /* Khi được chuyển về từ lời nhắc backup (#backup): nháy khung Sao lưu cho dễ thấy */
+    @keyframes flashBk { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,.55); } }
+    .panel.flash-backup { border-color: #f59e0b; animation: flashBk 1s ease-in-out 4; }
+    footer { text-align: center; font-size: 11px; color: rgba(83,56,44,.55); margin-top: 18px; }
   </style>
 </head>
-<body class="antialiased selection:bg-hl-red selection:text-white">
-
-  <!-- TOP HEADER CỐ ĐỊNH -->
-<!-- =========================================================================
-       1. HEADER CHÍNH (MÀU ĐỎ ĐẶC TRƯNG): CHỨA LOGO, LỊCH HÔM NAY, ĐỒNG HỒ & Ô TÌM KIẾM
-       - Đã xóa dòng "Bình Tân • Tân Phú • Q.5 • Q.6"
-       - Đã chuyển thẻ Version xuống tab "Cài đặt & App"
-       - Đã thêm ô hiển thị Lịch ngày/tháng/năm (#headerCalendarBadge)
-       ========================================================================= -->
- <!-- =========================================================================
-       KHỐI BỌC STICKY CHUNG CHO CẢ HEADER CHÍNH VÀ HEADER PHỤ
-       - Thuộc tính "sticky top-0 z-30" giúp cả 2 thanh luôn đứng yên trên cùng khi bạn cuộn trang
-       ========================================================================= -->
-  <div id="stickyHeaderWrapper" class="sticky top-0 z-30 shadow-md">
-<!-- ==================== 1. HEADER CHÍNH (MÀU ĐỎ) ==================== -->
-    <!-- Mục đích: Chỉ giữ lại Logo, Tên app, Lịch hôm nay và Đồng hồ giây -->
-    <header id="mainTopHeader" class="bg-hl-red text-white">
-      <div class="max-w-lg mx-auto px-4 py-2.5">
-        
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <!-- Icon ly cà phê -->
-            <div class="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center border border-white/20 shrink-0">
-              <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-7v3m4-3v3m4-3v3"/>
-              </svg>
-            </div>
-            
-            <div class="min-w-0">
-              <h1 class="text-base font-bold leading-tight tracking-tight truncate">Coffee Tracking</h1>
-              
-              <!-- Cụm Lịch hôm nay & Đồng hồ giây -->
-              <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
-                <!-- Nút bấm mở bảng Lịch 12 tháng -->
-                <button
-                  type="button"
-                  id="headerCalendarBadge"
-                  onclick="openYearCalendarModal()"
-                  title="Bấm để xem lịch các tháng trong năm"
-                  class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-100 bg-black/25 hover:bg-black/40 active:scale-95 transition-all border border-white/20 px-2 py-0.5 rounded-md tabular-nums cursor-pointer"
-                >
-                  <span>📅</span>
-                  <span id="headerCalendarText">Đang tải lịch...</span>
-                  <span class="text-[9px] opacity-80">▼</span>
-                </button>
-
-                <!-- Đồng hồ giây trực tiếp -->
-                <span id="liveClockBadge" class="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-black/20 px-2 py-0.5 rounded-md tabular-nums">
-                  <i class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></i>
-                  <span id="liveClockText">--:--:--</span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </header>
-
-    <!-- ==================== 2. HEADER PHỤ (MÀU NÂU ESPRESSO) ==================== -->
-    <!-- Chứa: Hàng 1 (GPS + GPS maps) | Hàng 2 (Thêm quán + Mix + Tìm) | Hàng 3 (Ô tìm kiếm quán) -->
-    <div id="subStickyGpsHeader" class="bg-[#3E2723] text-[#FAF6F2] border-t border-white/10 border-b border-[#D4A359]/40">
-      <div class="max-w-lg mx-auto px-3 py-2 space-y-2">
-        
-        <!-- HÀNG 1 TRONG HEADER PHỤ: Hiển thị tọa độ GPS & Nút 🗺️ GPS maps (Đã dời từ Header chính xuống đây) -->
-        <div class="flex items-center justify-between gap-2">
-          <!-- Ô hiển thị tọa độ GPS hiện tại (Bấm vào để dò lại GPS) -->
-          <div
-            id="headerGpsDisplay"
-            onclick="requestUserLocation()"
-            title="Tọa độ GPS hiện tại (bấm để dò lại)"
-            class="cursor-pointer flex-1 min-w-0 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-[#F3E5AB] bg-black/30 hover:bg-black/45 border border-white/15 px-2.5 py-1.5 rounded-xl tabular-nums truncate"
-          >
-            <span id="headerGpsText" class="truncate">📍 GPS: Chưa định vị</span>
-          </div>
-
-          <!-- Nút mở vị trí hiện tại lên Google Maps -->
-          <a
-            id="headerOpenGmapsBtn"
-            href="https://www.google.com/maps"
-            target="_blank"
-            rel="noopener noreferrer"
-            onclick="return openHeaderGpsInGoogleMaps(event)"
-            title="Mở vị trí hiện tại của bạn trên Google Maps"
-            class="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-white/95 bg-emerald-800/90 hover:bg-emerald-700 border border-emerald-400/30 px-2.5 py-1.5 rounded-xl transition-colors whitespace-nowrap"
-          >
-            <span>🗺️ GPS maps</span>
-          </a>
-        </div>
-
-        <!-- HÀNG 2 TRONG HEADER PHỤ: 3 nút chức năng chia đều (Thêm quán, Mix, Tìm) -->
-        <div class="grid grid-cols-3 gap-1.5">
-          <!-- Nút 1: Thêm quán (đã dời từ khu vực "Thương hiệu" lên header phụ) -->
-          <button
-            type="button"
-            id="btnAddStoreHeader"
-            onclick="openAddStoreModal()"
-            title="Thêm quán coffee mới"
-            class="inline-flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm"
-          >
-            <span>+ Thêm quán</span>
-          </button>
-
-          <!-- Nút 2: Mix -->
-          <button
-            type="button"
-            id="btnMixStores"
-            onclick="mixStoreOrder()"
-            title="Xáo trộn ngẫu nhiên thứ tự các quán"
-            class="inline-flex items-center justify-center gap-1 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-bold shadow-sm"
-          >
-            <span>🎲 Mix</span>
-          </button>
-
-          <!-- Nút 3: Tìm (Đã trả về text gọn "Tìm" thay vì câu dài) -->
-          <button
-            type="button"
-            id="btnLocateMe"
-            onclick="requestUserLocation()"
-            title="Dò GPS vị trí hiện tại để tìm quán gần nhất"
-            class="inline-flex items-center justify-center gap-1 bg-[#D4A359] hover:bg-[#e0b26b] text-[#2D1E17] active:scale-95 transition-all px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold shadow-sm"
-          >
-            <span>📍</span>
-            <span id="gpsBtnText">Tìm</span>
-          </button>
-        </div>
-
-     <!-- HÀNG 3 TRONG HEADER PHỤ: Ô tìm kiếm tên quán / đường / quận -->
-        <div id="searchBarContainer" class="relative">
-          <input
-            type="text"
-            id="searchInput"
-            oninput="handleSearchInput(this.value)"
-            placeholder="Tìm tên quán, đường, quận..."
-            class="w-full bg-white text-[#2D1E17] placeholder-[#7A5646]/70 text-xs font-medium pl-8 pr-8 py-2 rounded-xl border border-[#D4A359]/40 focus:outline-none focus:ring-2 focus:ring-[#D4A359]"
-          >
-          <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#7A5646]">🔍</span>
-          <button
-            type="button"
-            id="btnClearSearch"
-            onclick="clearSearch()"
-            class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7A5646] hover:text-[#B22830] px-1"
-            title="Xóa tìm kiếm"
-          >✕</button>
-        </div>
-
-       
-
-      </div>
+<body>
+  <header>
+    <div class="wrap">
+      <h1 id="suiteName">Góc Quen</h1>
+      <p>Chọn một app để bắt đầu</p>
     </div>
+  </header>
 
+  <main class="wrap">
+    <div class="section-title">Các app của bạn</div>
+    <!-- 3 nút lớn: shared-core.js (SuperApp.APPS) sẽ tự vẽ vào đây. Nút là link thường (<a href>) nên bấm là chuyển trang. -->
+    <nav id="appGrid" aria-label="Danh sách app"></nav>
+    <noscript>
+      <p>Cần bật JavaScript. Hoặc mở trực tiếp:
+        <a href="coffee.html">Coffee Tracking</a> • <a href="news.html">Báo chí tin tức</a> • <a href="food.html">Đồ ăn ngon</a></p>
+    </noscript>
+
+    <section class="storage-box" aria-labelledby="stTitle">
+      <div class="storage-head">
+        <h2 id="stTitle">📊 Bộ nhớ LocalStorage (Ngưỡng an toàn 60%)</h2>
+        <span id="storageBadge" class="storage-badge ok">An toàn</span>
       </div>
-    </div>
-  <!-- BANNER CẢNH BÁO (ĐỒNG HỒ SAI / STORAGE) -->
-  <div id="alertBanner" class="hidden max-w-lg mx-auto px-4 pt-3">
-    <div id="alertBannerBox" class="rounded-xl p-3 text-xs flex items-start gap-2.5 border shadow-sm">
-      <div id="alertBannerIcon" class="shrink-0 mt-0.5 text-base"></div>
-      <div class="flex-1 space-y-1.5">
-        <p id="alertBannerTitle" class="font-bold"></p>
-        <p id="alertBannerDesc" class="leading-relaxed opacity-90"></p>
-        <div id="alertBannerActions" class="hidden pt-1 flex flex-wrap gap-2"></div>
+      <div class="storage-meta">
+        <span id="storageUsedText">Đã dùng: 0.00 MB (0%)</span>
+        <span id="storageFreeText">Còn trống: 5.00 MB (100%)</span>
       </div>
-      <button onclick="dismissBanner()" class="p-1 opacity-60 hover:opacity-100 shrink-0">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-
-  <!-- MAIN CONTENT CONTAINER -->
-  <main class="max-w-lg mx-auto px-4 pt-3">
-
-    <!-- ==================== TAB 1: KHÁM PHÁ QUÁN ==================== -->
-    <section id="tabExplore" class="space-y-3">
-      <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm space-y-2">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-hl-brown/75">Thương hiệu (tự tách 2–3 từ đầu)</span>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span id="resultCount" class="text-xs font-semibold text-hl-red">Tổng 11 quán</span>
-            <button onclick="openGroupNameModal('create')" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold px-2.5 py-1 rounded-lg shadow-xs active:scale-95 transition-all flex items-center gap-1" title="Tạo nhóm tự đặt tên">
-              <span>+ Nhóm</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- ==================== [MỚI] KHU VỰC TÌM KIẾM & GHIM THƯƠNG HIỆU ==================== -->
-        <div class="space-y-1.5 pt-0.5">
-          <!-- Hàng 1: Ô nhập tên thương hiệu + Nút Ghim -->
-          <div class="relative flex items-center gap-1.5">
-            <div class="relative flex-1">
-              <!-- Ô gõ tên thương hiệu (ví dụ: gõ "high" -> gợi ý "Highlands") -->
-              <input
-                type="text"
-                id="brandSearchInput"
-                autocomplete="off"
-                placeholder="🔍 Tìm nhanh thương hiệu (vd: high, kati, phuc...)"
-                oninput="handleBrandSearchInput(this.value)"
-                onfocus="handleBrandSearchInput(this.value)"
-                class="w-full bg-hl-cream/80 text-hl-brown placeholder-hl-brown/45 text-xs font-semibold rounded-xl pl-3 pr-7 py-2 border border-hl-brown/15 focus:outline-none focus:ring-2 focus:ring-hl-gold"
-              >
-              <!-- Nút X xóa nhanh chữ đang gõ trong ô search thương hiệu -->
-              <button
-                type="button"
-                id="btnClearBrandSearch"
-                onclick="clearBrandSearchInput()"
-                class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-hl-brown/50 hover:text-hl-red text-xs font-bold px-1"
-                title="Xóa từ khóa thương hiệu"
-              >✕</button>
-
-              <!-- Hộp danh sách gợi ý xổ xuống lấy dữ liệu từ data.js -->
-              <div
-                id="brandSuggestDropdown"
-                class="hidden absolute left-0 right-0 top-full mt-1 bg-white rounded-xl border border-hl-brown/20 shadow-lg z-30 max-h-48 overflow-y-auto divide-y divide-hl-brown/10"
-              ></div>
-            </div>
-
-            <!-- Nút Ghim thương hiệu đang tìm/chọn -->
-            <button
-              type="button"
-              id="btnPinSearchedBrand"
-              onclick="pinCurrentSearchedBrand()"
-              title="Ghim thương hiệu đang chọn lên bên dưới"
-              class="shrink-0 bg-yellow-100 hover:bg-yellow-200 text-yellow-950 border border-yellow-400 text-xs font-bold px-3 py-2 rounded-xl active:scale-95 transition-all flex items-center gap-1"
-            >
-              <span>📌 Ghim</span>
-            </button>
-          </div>
-
-          <!-- Hàng 2: Khu vực hiển thị các thương hiệu đã Ghim (nằm ngay dưới ô search) -->
-          <div id="pinnedBrandsBar" class="hidden flex items-center gap-1.5 flex-wrap bg-yellow-50/90 border border-yellow-300/80 rounded-xl px-2.5 py-1.5">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-yellow-900/80 shrink-0">📌 Đã ghim:</span>
-            <!-- Các thẻ thương hiệu đã ghim sẽ được JavaScript tự vẽ vào đây -->
-            <div id="pinnedBrandsList" class="flex items-center gap-1.5 flex-wrap"></div>
-          </div>
-        </div>
-
-
-        <div class="flex items-center gap-1.5">
-          <button type="button" onclick="scrollBrandChips(-200)" class="w-7 h-8 rounded-lg bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors" title="Trượt sang trái">‹</button>
-          <div id="brandFilterChips" class="brand-hscroll flex-1 flex items-center gap-2 pb-1.5"></div>
-          <button type="button" onclick="scrollBrandChips(200)" class="w-7 h-8 rounded-lg bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors" title="Trượt sang phải">›</button>
-        </div>
-        <div id="deleteBrandGroupWidget" class="hidden flex flex-wrap items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 p-1.5 max-w-full overflow-hidden">
-          <span id="groupWidgetLabel" class="text-[11px] font-extrabold text-hl-brown px-1.5"></span>
-          <button type="button" id="btnCopyGroup" onclick="copyGroupToClipboard('copy')" title="Copy cả nhóm vào clipboard" class="bg-white hover:bg-hl-sand text-hl-brown text-[11px] font-bold px-2.5 py-1 rounded-lg border border-hl-brown/15 active:scale-95 transition-all">📋 Copy</button>
-          <button type="button" id="btnCutGroup" onclick="copyGroupToClipboard('move')" title="Cắt cả nhóm để dán/di chuyển" class="bg-white hover:bg-hl-sand text-hl-brown text-[11px] font-bold px-2.5 py-1 rounded-lg border border-hl-brown/15 active:scale-95 transition-all">✂️ Cắt</button>
-          <button type="button" id="btnTransferGroup" onclick="openTransferForSelection()" title="Chép hoặc di chuyển cả nhóm sang nhóm tự đặt tên" class="bg-amber-100 hover:bg-amber-200 text-amber-950 text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-300 active:scale-95 transition-all">📤 Chép/Chuyển sang nhóm…</button>
-          <button type="button" id="btnEditSubGroup" onclick="openEditSubGroup()" title="Đổi tên nhóm con (cập nhật cả bên trong lẫn bên ngoài)" class="hidden bg-amber-50 hover:bg-amber-100 text-hl-brown text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-200 active:scale-95 transition-all">✏️ Đổi tên nhóm con</button>
-          <button type="button" id="btnDeleteSubGroup" onclick="deleteSubGroupEverywhere()" title="Xóa nhóm thương hiệu này ở cả bên trong lẫn bên ngoài" class="hidden bg-white hover:bg-red-100 text-hl-red text-[11px] font-bold px-2.5 py-1 rounded-lg border border-red-200 active:scale-95 transition-all">🗑️ Xóa nhóm con</button>
-          <button type="button" id="btnRemoveSubGroup" onclick="removeSelectedSubGroup()" title="Gỡ nhóm con đang chọn khỏi nhóm này (quán không bị xóa)" class="hidden bg-white hover:bg-amber-100 text-amber-950 text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-300 active:scale-95 transition-all">➖ Gỡ nhóm con</button>
-          <button type="button" id="btnEditSelectedBrandGroup" onclick="openEditSelectedGroup()" title="Đổi tên nhóm" class="bg-amber-50 hover:bg-amber-100 text-hl-brown text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-200 active:scale-95 transition-all">✏️ Sửa tên</button>
-          <button type="button" id="btnDeleteSelectedBrandGroup" onclick="deleteSelectedGroupAny()" class="hover:bg-red-100 bg-white text-hl-red text-[11px] font-bold px-2.5 py-1 rounded-lg border border-red-200 active:scale-95 transition-all">🗑️ Xóa nhóm</button>
-          <button type="button" id="btnDismissDeleteBrandGroup" onclick="dismissDeleteBrandGroupMode()" title="Tắt thanh thao tác nhóm" aria-label="Tắt thanh thao tác nhóm" class="hover:bg-red-200/80 text-hl-red text-[11px] font-extrabold px-2 py-1 rounded-lg transition-colors">[x]</button>
-        </div>
-        <div id="groupSubChipsRow" class="hidden space-y-1">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-hl-brown/60 px-0.5">Nhóm bên trong</p>
-          <div class="flex items-center gap-1.5">
-            <button type="button" onclick="scrollSubChips(-200)" class="w-7 h-8 rounded-lg bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors" title="Trượt sang trái">‹</button>
-            <div id="groupSubChips" class="brand-hscroll flex-1 flex items-center gap-2 pb-1.5"></div>
-            <button type="button" onclick="scrollSubChips(200)" class="w-7 h-8 rounded-lg bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-xs flex items-center justify-center shrink-0 transition-colors" title="Trượt sang phải">›</button>
-          </div>
-        </div>
-        <div id="groupClipboardBar" class="hidden flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 p-1.5">
-          <span id="groupClipboardText" class="text-[11px] font-bold text-amber-950 px-1.5"></span>
-          <button type="button" onclick="pasteClipboard()" class="bg-hl-red hover:bg-hl-redDark text-white text-[11px] font-bold px-2.5 py-1 rounded-lg active:scale-95 transition-all">📥 Dán</button>
-          <button type="button" onclick="clearGroupClipboard()" title="Xóa clipboard" class="text-amber-900 hover:bg-amber-200 text-[11px] font-extrabold px-2 py-1 rounded-lg transition-colors">✕</button>
-        </div>
+      <div class="storage-bar-wrap" title="Vạch dọc tại mốc 60% (3.00 MB) là ngưỡng khuyến nghị an toàn">
+        <div id="storageBarFill" class="storage-bar-fill" style="width:0%;background:#16a34a"></div>
+        <div class="storage-bar-limit"></div>
       </div>
-
-      <!-- Bộ lọc ổ cắm, quy mô, giờ -->
-      <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm space-y-2.5">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button onclick="toggleFilter('socket', 'all')" data-socket="all" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-brown text-white">Tất cả ổ cắm</button>
-          <button onclick="toggleFilter('socket', 'high')" data-socket="high" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">⚡ Nhiều ổ cắm</button>
-          <button onclick="toggleFilter('socket', 'medium')" data-socket="medium" class="socket-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">🔌 Khá/Trung bình</button>
-          <div id="crowdStatusChips" class="w-full flex flex-wrap items-center gap-1.5"></div>
-        </div>
-<!-- KHU VỰC QUY MÔ + NÚT GHI CHÚ -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-hl-brown/10">
-          <!-- Nhóm bên trái: Chữ "Quy mô:" và 4 nút chọn kích thước quán -->
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] font-bold text-hl-brown/70 mr-0.5">Quy mô:</span>
-            <button onclick="toggleSizeFilter('all')" data-size="all" class="size-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-hl-brown text-white">Tất cả</button>
-            <button onclick="toggleSizeFilter('large')" data-size="large" class="size-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">🏢 Lớn</button>
-            <button onclick="toggleSizeFilter('medium')" data-size="medium" class="size-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">🏠 Vừa</button>
-            <button onclick="toggleSizeFilter('small')" data-size="small" class="size-chip px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all bg-hl-sand text-hl-brown hover:bg-hl-brown/15">☕ Nhỏ</button>
-          </div>
-
-        </div>
-
-        <!-- KHU VỰC CHỌN GIỜ ("Xem lúc:") - GIỜ ĐÃ RỘNG RÃI 100% CHIỀU NGANG -->
-        <div class="pt-2 border-t border-hl-brown/10 space-y-2">
-          <div class="flex items-center gap-2">
-            <!-- Nhãn đồng hồ "Xem lúc:" cố định bên trái -->
-            <div class="flex items-center gap-1.5 text-xs text-hl-brown font-medium shrink-0">
-              <svg class="w-4 h-4 text-hl-red" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-              </svg>
-              <span>Xem lúc:</span>
-            </div>
-            <!-- Thanh trượt chọn các khung giờ chiếm hết phần chiều ngang còn lại -->
-            <div class="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar" id="timeSimulatorChips"></div>
-          </div>
-          <div class="flex items-center justify-between gap-1.5 flex-wrap pt-1.5 border-t border-dashed border-hl-brown/10">
-            <div class="flex items-center gap-1 overflow-x-auto no-scrollbar" id="crowdContextChips">
-              <span class="text-[10px] font-bold text-hl-brown/70 shrink-0 mr-0.5">🌤️ Bối cảnh:</span>
-              <button type="button" onclick="setCrowdWeatherContext('normal')" data-weather="normal" class="weather-chip px-2 py-0.5 rounded-md text-[10px] font-bold bg-hl-brown text-white shrink-0">☀️ Bình thường</button>
-              <button type="button" onclick="setCrowdWeatherContext('rain')" data-weather="rain" class="weather-chip px-2 py-0.5 rounded-md text-[10px] font-bold bg-hl-sand text-hl-brown hover:bg-hl-brown/15 shrink-0">🌧️ Mưa lớn</button>
-              <button type="button" onclick="setCrowdWeatherContext('hot')" data-weather="hot" class="weather-chip px-2 py-0.5 rounded-md text-[10px] font-bold bg-hl-sand text-hl-brown hover:bg-hl-brown/15 shrink-0">🥵 Nắng gắt</button>
-              <button type="button" onclick="setCrowdWeatherContext('holiday')" data-weather="holiday" class="weather-chip px-2 py-0.5 rounded-md text-[10px] font-bold bg-hl-sand text-hl-brown hover:bg-hl-brown/15 shrink-0">🎉 Lễ/Tết</button>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <button type="button" id="btnToggleFlashSale" onclick="toggleCrowdPromoFlag('flashSale')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-hl-sand text-hl-brown border border-hl-brown/15 hover:bg-hl-brown/15">🛵 Flash Sale App</button>
-              <button type="button" id="btnToggleNewTrend" onclick="toggleCrowdPromoFlag('newTrend')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-hl-sand text-hl-brown border border-hl-brown/15 hover:bg-hl-brown/15">✨ Món mới/Trend</button>
-            </div>
-          </div>
-        </div>
+      <div id="storageWarnNote" class="storage-warn-note">
+        ⚠️ Dung lượng LocalStorage đã chạm hoặc vượt ngưỡng khuyến nghị <b>60% (3.00 MB / 5.00 MB)</b>. Hãy xuất sao lưu và chốt bớt dữ liệu vào các file <code>data.js</code> / <code>data-food.js</code> / <code>data-news.js</code> để giải phóng bộ nhớ!
       </div>
-
-      <div id="storeListContainer" class="space-y-3 pb-4"></div>
-    </section>
-
-    <!-- ==================== TAB 2: NHẬT KÝ ĐÃ TỚI ==================== -->
-    <section id="tabJournal" class="hidden space-y-4 pb-4">
-      <div class="grid grid-cols-3 gap-2.5">
-        <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm text-center">
-          <p class="text-[11px] font-semibold text-hl-brown/60 uppercase">Tổng lượt ghé</p>
-          <p id="statTotalVisits" class="text-2xl font-extrabold text-hl-red mt-0.5">0</p>
-        </div>
-        <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm text-center">
-          <p class="text-[11px] font-semibold text-hl-brown/60 uppercase">Số quán đã đi</p>
-          <p id="statUniqueStores" class="text-2xl font-extrabold text-hl-brown mt-0.5">0</p>
-        </div>
-        <div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-sm text-center">
-          <p class="text-[11px] font-semibold text-hl-brown/60 uppercase">Quán ruột</p>
-          <p id="statFavStore" class="text-xs font-bold text-hl-brown mt-1.5 line-clamp-2 leading-tight">Chưa có</p>
-        </div>
-      </div>
-
-      <!-- Thẻ Trạng thái Thời gian & Đáo hạn 30 ngày bất biến -->
-      <div id="retentionStatusCard" class="bg-white rounded-2xl p-3.5 border border-hl-brown/10 shadow-sm space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-hl-brown flex items-center gap-1.5">
-            <span>⏳</span>
-            <span>Chuẩn thời gian UTC & Đáo hạn 30 ngày</span>
-          </span>
-          <span id="retentionEligibleBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-hl-sand text-hl-brown">
-            0 mục đã đáo hạn
-          </span>
-        </div>
-        <p id="retentionStatusDesc" class="text-xs text-hl-brown/75 leading-relaxed">
-          Mỗi nhật ký lưu cố định mốc <strong>checkinAtMs</strong> &amp; <strong>expiresAtMs (+30 ngày)</strong> bất biến. Dù tắt app nhiều ngày hay chuyển máy, ngày đáo hạn không bao giờ thay đổi.
-        </p>
-        <div class="flex flex-wrap gap-2 pt-0.5">
-          <button onclick="openRetentionPromptModal()" id="btnOpenRetentionPrompt" class="hidden text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 px-3 py-1.5 rounded-xl border border-amber-300 transition-colors">
-            🔔 Hỏi dọn ô lưu trữ đáo hạn (30 ngày)
-          </button>
-          <button onclick="exportBackupData(true)" class="text-[11px] font-bold bg-hl-sand hover:bg-hl-brown/15 text-hl-brown px-3 py-1.5 rounded-xl transition-colors">
-            📤 Xuất Backup v2 (.json)
-          </button>
-          <label class="text-[11px] font-bold bg-hl-brown hover:bg-hl-brownLight text-white px-3 py-1.5 rounded-xl cursor-pointer transition-colors">
-            📥 Nạp / Restore Backup
-            <input type="file" accept=".json,application/json" class="hidden" onchange="importBackupData(event)">
-          </label>
-        </div>
-      </div>
-
-      <!-- Ô LƯU TRỮ RIÊNG (TỰ ĐỘNG LƯU XUỐNG Ổ KHI ĐÁO HẠN - KHÔNG BAO GIỜ MẤT DỮ LIỆU) -->
-      <div id="archive30dBox" class="hidden bg-amber-50/90 rounded-2xl p-4 border-2 border-amber-300 shadow-sm space-y-2.5">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <span class="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-200 text-amber-950">
-              Ô lưu trữ an toàn • Đã đáo hạn ≥ 30 ngày
-            </span>
-            <h3 id="archive30dTitle" class="text-sm font-extrabold text-hl-brown mt-1">
-              Dữ liệu đã đáo hạn (0 mục)
-            </h3>
-            <p class="text-[11px] text-hl-brown/75 mt-0.5">
-              Đã tự động lưu an toàn vào bộ nhớ. Chỉ xóa thật khi bạn bấm nút xóa tường minh.
-            </p>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button onclick="toggleArchive30dList()" id="btnToggleArchiveList" class="text-[11px] font-bold bg-white hover:bg-amber-100 text-hl-brown px-2.5 py-1.5 rounded-xl border border-amber-300 transition-colors">
-              Xem
-            </button>
-            <button onclick="deleteArchive30dBox()" class="text-[11px] font-bold bg-hl-red hover:bg-hl-redDark text-white px-2.5 py-1.5 rounded-xl transition-colors">
-              Xóa thật
-            </button>
-          </div>
-        </div>
-        <div id="archive30dItemsContainer" class="hidden space-y-2 pt-2 border-t border-amber-300/70"></div>
-      </div>
-
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <h2 class="text-sm font-bold text-hl-brown">Lịch sử check-in còn hạn (&lt; 30 ngày)</h2>
-        <div class="flex items-center gap-1.5">
-          <button onclick="exportExcelCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-2.5 py-2 rounded-xl shadow-xs active:scale-95 transition-transform" title="Tải file Excel (.csv)">
-            📊 Excel
-          </button>
-          <button onclick="exportTextReport()" class="bg-hl-brown hover:bg-hl-brownLight text-white text-xs font-bold px-2.5 py-2 rounded-xl shadow-xs active:scale-95 transition-transform" title="Tải file văn bản (.txt)">
-            📄 Text
-          </button>
-          <button onclick="openQuickCheckinModal()" class="bg-hl-red text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm active:scale-95 transition-transform flex items-center gap-1">
-            <span>+ Check-in</span>
-          </button>
-        </div>
-      </div>
-<!-- [MỚI] Ô lọc nhanh theo tên quán trong tab Nhật ký -->
-<div class="bg-white rounded-2xl p-3 border border-hl-brown/10 shadow-xs">
-  <div class="relative flex items-center">
-    <span class="absolute left-3 text-xs opacity-60">🔍</span>
-    <input
-      type="text"
-      id="journalNameFilterInput"
-      oninput="handleJournalNameFilter(this.value)"
-      placeholder="Lọc nhật ký theo tên quán (vd: Highlands To Ky, Katinat...)"
-      class="w-full bg-hl-cream/80 text-xs font-semibold text-hl-brown placeholder:text-hl-brown/50 pl-8 pr-8 py-2 rounded-xl border border-hl-brown/15 focus:outline-none focus:border-hl-red"
-    />
-    <button
-      type="button"
-      id="btnClearJournalFilter"
-      onclick="clearJournalNameFilter()"
-      class="hidden absolute right-2 text-xs font-bold text-hl-brown/60 hover:text-hl-red px-1.5 py-0.5"
-      title="Xóa từ khóa lọc"
-    >✕</button>
-  </div>
-</div>
-      <div id="journalListContainer" class="space-y-3"></div>
-    </section>
-
-<!-- ==================== TAB 3: CÀI ĐẶT & ĐỒNG BỘ THIẾT BỊ ==================== -->
-    <section id="tabSettings" class="hidden space-y-4 pb-6">
-      <!-- Thẻ hiển thị Phiên bản ứng dụng hiện tại (v65) -->
-      <div class="bg-gradient-to-r from-[#3E2723] to-[#53382C] text-[#FAF6F2] rounded-2xl p-3.5 border border-[#D4A359]/40 shadow-sm flex items-center justify-between gap-3">
-        <div>
-          <p class="text-[11px] font-semibold text-[#D4A359] uppercase tracking-wider">Thông tin ứng dụng</p>
-          <h2 class="text-sm font-extrabold mt-0.5">Coffee Tracking — Bản cập nhật</h2>
-          <p class="text-[11px] text-white/75 mt-0.5">Header phụ GPS cố định &amp; Lịch trực tiếp</p>
-        </div>
-        <span id="appVersionBadge" class="shrink-0 text-sm font-black px-3 py-1.5 rounded-xl bg-[#D4A359] text-[#2D1E17] shadow-inner">v65</span>
-      </div>
-
-      <div class="bg-slate-50 rounded-2xl p-4 border border-slate-300 shadow-sm space-y-2">
-        <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5"><span>📒</span><span>Nhật ký vận hành &amp; lỗi</span></h2>
-        <p class="text-xs text-slate-700">Ghi lại thao tác, lỗi, kết quả "Tìm", gọi bản đồ… kèm giờ thực tế để dễ tìm nguyên nhân khi có sự cố.</p>
-        <button onclick="openOpsLogPage()" class="bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl">Mở nhật ký vận hành</button>
-      </div>
-
-      <div class="bg-amber-50 rounded-2xl p-4 border border-amber-300 shadow-sm space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-extrabold text-amber-950 flex items-center gap-1.5">
-            <span>💾</span>
-            <span>Nhắc nhở Backup trước khi tắt</span>
-          </h2>
-          <button onclick="exportBackupData(true)" class="bg-hl-red hover:bg-hl-redDark text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs">
-            Xuất Backup ngay
-          </button>
-        </div>
-        <p class="text-xs text-amber-950/85 leading-relaxed">
-          File Backup chuẩn <strong>Schema v2</strong> lưu cố định mốc UTC (<code>checkinAtMs</code>, <code>expiresAtMs</code>, <code>updatedAtMs</code>), <code>deviceId</code> và danh sách <code>deletedIds</code> để đồng bộ nhiều máy không trùng lặp, không hồi sinh mục đã xóa.
-        </p>
-        <div class="text-[11px] font-semibold text-hl-brown bg-white/80 px-2.5 py-1.5 rounded-lg border border-amber-200 flex items-center justify-between">
-          <span>Device ID hiện tại:</span>
-          <code id="settingsDeviceIdDisplay" class="font-mono text-hl-red font-bold">---</code>
-        </div>
-        <label class="flex items-center gap-2 text-xs font-semibold text-amber-950 cursor-pointer pt-1">
-          <input type="checkbox" id="toggleExitBackupReminder" checked onchange="toggleExitBackupReminderSetting(this.checked)" class="accent-hl-red rounded">
-          <span>Bật cảnh báo/nhắc Backup khi tắt trang hoặc rời ứng dụng</span>
-        </label>
-      </div>
-
-      <!-- Tùy chọn hành vi "Đã đi Nx" -->
-      <div class="bg-white rounded-2xl p-4 border border-hl-brown/10 shadow-sm space-y-2.5">
-        <h3 class="text-sm font-bold text-hl-brown flex items-center gap-2">
-          <span>🏷️ Tùy chọn bộ đếm “Đã đi Nx” trên thẻ quán</span>
-        </h3>
-        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
-          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
-            <input type="radio" name="visitBadgeMode" value="persistent" checked onchange="changeVisitBadgeMode(this.value)" class="mt-0.5 accent-hl-red">
-            <span><strong>Giữ trọn đời (visitStats):</strong> Cộng dồn tổng số lần đã đi theo từng quán, không bị reset khi nhật ký đáo hạn 30 ngày.</span>
-          </label>
-          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
-            <input type="radio" name="visitBadgeMode" value="30days" onchange="changeVisitBadgeMode(this.value)" class="mt-0.5 accent-hl-red">
-            <span><strong>Reset sau 30 ngày:</strong> Chỉ đếm số lần ghé trong 30 ngày gần nhất (còn nằm trong danh sách nhật ký chính).</span>
-          </label>
-        </div>
-      </div>
-      <!-- Quản lý Source Code & Cập nhật Version (GitHub) -->
-      <div class="bg-white rounded-2xl p-4 border border-hl-brown/15 shadow-sm space-y-3" id="sourceVersionManagerCard">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-hl-brown flex items-center gap-1.5">
-            <span>🚀</span>
-            <span>Quản lý Source Code &amp; Version (GitHub)</span>
-          </h3>
-          <span id="srcMgrCurrentVerBadge" class="text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-lg bg-hl-red/10 text-hl-red border border-hl-red/20">v65</span>
-        </div>
-        <p class="text-xs text-hl-brown/75 leading-relaxed">
-          Xuất nhanh bộ 3 file source hiện tại (<code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code>) hoặc nạp file đã chỉnh sửa để tự động tăng số Version và đóng gói đưa lên <a href="https://github.com/MtuanNg1997/Check_coffee" target="_blank" rel="noopener" class="text-hl-red font-bold underline">GitHub</a>.
-        </p>
-
-        <!-- Bước 1: Export Source hiện tại -->
-        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-hl-brown">1️⃣ Export Source đang chạy</span>
-            <button type="button" onclick="exportCurrentSourceFiles()" class="bg-hl-brown hover:bg-hl-brownLight text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs active:scale-95 transition-transform">
-              ⬇ Export 3 file gốc
-            </button>
-          </div>
-          <p class="text-[11px] text-hl-brown/70">Tải đồng thời <code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code> hiện tại về máy (dùng khi mở từ GitHub Pages).</p>
-        </div>
-
-        <!-- Bước 2: Import file mới -->
-        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-hl-brown">2️⃣ Import file đã sửa</span>
-            <label class="bg-white hover:bg-hl-sand text-hl-brown border border-hl-brown/20 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer shadow-xs active:scale-95 transition-transform">
-              <span>📂 Chọn file (.html / .js)</span>
-              <input type="file" id="sourceCodeImportInput" multiple accept=".html,.js,text/html,application/javascript,text/javascript" class="hidden" onchange="handleSourceCodeImport(event)">
-            </label>
-          </div>
-          <div id="sourceImportStatusList" class="text-[11px] text-hl-brown/75 space-y-1">
-            <div>Chưa chọn file mới nào. Bạn có thể chọn 1, 2 hoặc cả 3 file (<code>index.html</code>, <code>data.js</code>, <code>app-logic.js</code>).</div>
-          </div>
-
-          <!-- Hộp cảnh báo nhắc đổi Version khi có trạng thái Import -->
-          <div id="sourceVersionPromptBox" class="hidden bg-amber-50 border-2 border-amber-400 rounded-xl p-3 space-y-2.5">
-            <div class="flex items-start gap-2">
-              <span class="text-base leading-none">⚠️</span>
-              <div class="text-xs text-amber-950 space-y-1">
-                <p class="font-extrabold">Phát hiện bạn vừa Import source code mới!</p>
-                <p>Hãy kiểm tra &amp; xác nhận đổi tên Version (hiện tại: <strong id="srcMgrOldVerText" class="text-hl-red">v65</strong> → gợi ý: <strong id="srcMgrSuggestedVerText" class="text-emerald-700">v66</strong>) trước khi bấm Update.</p>
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <label for="srcMgrNewVersionInput" class="text-xs font-bold text-amber-950 shrink-0">Version mới:</label>
-              <input type="text" id="srcMgrNewVersionInput" placeholder="v66" class="flex-1 min-w-0 bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 text-xs font-mono font-bold text-hl-brown focus:outline-none focus:border-hl-red">
-              <button type="button" onclick="cancelSourceCodeImport()" class="bg-white hover:bg-red-50 text-red-700 border border-red-300 text-xs font-bold px-3 py-1.5 rounded-xl shrink-0">
-                ✕ Hủy bỏ
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bước 3: Update & Đẩy lên GitHub -->
-        <div class="flex flex-wrap items-center gap-2 pt-0.5">
-          <button type="button" id="btnApplySourceUpdate" onclick="applySourceCodeUpdate()" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white text-xs font-extrabold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform">
-            <span>⚡ Update &amp; Xuất file Version mới</span>
-          </button>
-          <a href="https://github.com/MtuanNg1997/Check_coffee/upload/main" target="_blank" rel="noopener" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1 active:scale-95 transition-transform" title="Mở trang tải file lên GitHub">
-            <span>↗ Mở GitHub</span>
-          </a>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-2xl p-4 border border-hl-brown/10 shadow-sm space-y-3">
-        <h3 class="text-sm font-bold text-hl-brown flex items-center gap-2">
-          <span>🔄 Xuất & Đồng bộ File Backup (Laptop ↔ Android)</span>
-        </h3>
-        <p class="text-xs text-hl-brown/75 leading-relaxed">
-          Hỗ trợ đọc cả <strong>Backup v1 cũ</strong> và <strong>Backup v2 mới</strong>. Khi gộp, các mục cùng <code>id</code> sẽ giữ bản có <code>updatedAtMs</code> mới nhất; <code>checkinAtMs</code> và <code>expiresAtMs</code> bất biến.
-        </p>
-
-        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
-          <p class="text-[11px] font-bold text-hl-brown uppercase tracking-wide">Cách xử lý khi nạp file Backup:</p>
-          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
-            <input type="radio" name="restoreMode" value="merge" checked class="mt-0.5 accent-hl-red">
-            <span><strong>Gộp & Đồng bộ thông minh (Khuyên dùng):</strong> So sánh <code>updatedAtMs</code>, tôn trọng <code>deletedIds</code>, tự động tách mục quá hạn 30 ngày vào ô lưu trữ.</span>
-          </label>
-          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
-            <input type="radio" name="restoreMode" value="replace" class="mt-0.5 accent-hl-red">
-            <span><strong>Ghi đè toàn bộ:</strong> Xóa dữ liệu đang có trên máy hiện tại và thay bằng đúng nội dung trong file backup.</span>
-          </label>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <button onclick="exportBackupData(false)" class="bg-hl-brown hover:bg-hl-brownLight text-white text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform">
-            <span>📥 Tải file Backup (.json)</span>
-          </button>
-          <button onclick="shareOrExportBackup()" class="bg-hl-red hover:bg-hl-redDark text-white text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform">
-            <span>📤 Chia sẻ / Đẩy file</span>
-          </button>
-        </div>
-
-        <div class="pt-1">
-          <label class="w-full bg-hl-sand hover:bg-hl-brown/15 text-hl-brown text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform border border-hl-brown/15">
-            <span>📂 Chọn file Backup (.json) để Restore / Đồng bộ</span>
-            <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" onchange="importBackupData(event)">
-          </label>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-hl-brown/10">
-          <button onclick="exportExcelCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform">
-            <span>📊 Xuất Excel (.csv)</span>
-          </button>
-          <button onclick="exportTextReport()" class="bg-hl-brownLight hover:bg-hl-brown text-white text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform">
-            <span>📄 Xuất Text (.txt)</span>
-          </button>
-        </div>
-
-        <!-- Xuất lại data.js: gom toàn bộ quán (kể cả quán mới thêm / đã sửa tên, địa chỉ, tọa độ) vào file data.js để chép đè lên GitHub -->
-        <div class="pt-2 border-t border-hl-brown/10 space-y-1.5">
-          <button type="button" id="btnExportDataJs" onclick="exportDataJs()" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform" title="Tải file data.js mới chứa toàn bộ danh sách quán hiện tại">
-            <span>🧾 Xuất data.js (toàn bộ quán)</span>
-          </button>
-          <p id="dataJsStatusText" class="text-[11px] text-hl-brown/70 leading-snug">Đang đếm quán...</p>
-        </div>
-      </div>
-
-      <div id="hiddenStoresCard" class="hidden bg-white rounded-2xl p-4 border border-hl-brown/10 shadow-sm space-y-2">
-        <h3 class="text-sm font-bold text-hl-brown">Quán mặc định đã ẩn/xóa</h3>
-        <p id="hiddenStoresDesc" class="text-xs text-hl-brown/75"></p>
-        <button onclick="restoreHiddenDefaultStores()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown text-xs font-bold px-3 py-2 rounded-xl border border-hl-brown/15">
-          Khôi phục quán mặc định
-        </button>
+      <div class="local-pending">
+        <div class="local-pending-title" id="localPendingTitle">Dữ liệu đang lưu trên local (0)</div>
+        <div class="local-tags" id="localPendingTags"></div>
       </div>
     </section>
 
+    <section class="panel" id="backupPanel" aria-labelledby="bkTitle">
+      <h2 id="bkTitle">💾 Sao lưu chung cả 3 app</h2>
+      <p>Gom dữ liệu của Coffee Tracking, Báo chí và Đồ ăn ngon vào <b>một</b> file .json. Dữ liệu chỉ nằm trên trình duyệt của máy này nên hãy sao lưu thỉnh thoảng.</p>
+      <div class="btn-row">
+        <button class="btn primary" id="btnExport" type="button">⬇ Xuất sao lưu</button>
+        <button class="btn" id="btnRestore" type="button">⬆ Khôi phục từ file</button>
+        <input type="file" id="fileRestore" accept="application/json,.json" hidden>
+      </div>
+      <div id="restoreMsg" role="status"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="lgTitle">
+      <h2 id="lgTitle">📒 Nhật ký vận hành chung</h2>
+      <p>Ghi lại việc từng app đang làm và các lỗi xảy ra. Mỗi dòng gắn nhãn app (☕ Coffee, 📰 Báo chí, 🍜 Đồ ăn) nên lọc riêng được. Khi có lỗi: mở nhật ký, lọc app bị lỗi, bấm Copy rồi gửi cho người sửa.</p>
+      <div class="btn-row"><button class="btn primary" id="btnLog" type="button">📒 Mở nhật ký</button> <span id="logCount" style="align-self:center;font-size:12px;font-weight:700"></span></div>
+    </section>
+
+    <footer>Dữ liệu lưu trên trình duyệt này • mỗi app chỉ được tải khi bạn mở nó</footer>
   </main>
 
-  <!-- BOTTOM NAVIGATION BAR -->
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-hl-brown/10 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] safe-bottom">
-    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
-      <button onclick="switchTab('explore')" id="navExplore" class="flex flex-col items-center justify-center gap-1 text-hl-red font-bold transition-colors">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
-        </svg>
-        <span class="text-[11px]">Khám phá</span>
-      </button>
-
-      <button onclick="switchTab('journal')" id="navJournal" class="relative flex flex-col items-center justify-center gap-1 text-hl-brown/55 font-medium transition-colors">
-        <div class="relative">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
-          </svg>
-          <span id="journalBadge" class="hidden absolute -top-1.5 -right-2.5 bg-hl-red text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">0</span>
-        </div>
-        <span class="text-[11px]">Nhật ký</span>
-      </button>
-
-      <button onclick="switchTab('settings')" id="navSettings" class="flex flex-col items-center justify-center gap-1 text-hl-brown/55 font-medium transition-colors">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-        </svg>
-        <span class="text-[11px]">Cài đặt & App</span>
-      </button>
-    </div>
-  </nav>
-
-  <!-- MODAL NHẮC BACKUP TRƯỚC KHI TẮT / RỜI APP -->
-  <div id="exitBackupModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-    <div class="bg-white w-full max-w-lg rounded-3xl animate-slide-up p-5 space-y-4 shadow-xl border border-hl-brown/15">
-      <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg shrink-0">💾</div>
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Bạn đã backup chưa?</h3>
-          <p id="exitBackupSummary" class="text-xs text-hl-brown/80 mt-1 leading-relaxed">
-            Bạn đang chuyển sang nền hoặc chuẩn bị rời Coffee Tracking. Nên xuất file Backup (.json) để lưu an toàn dữ liệu trên máy.
-          </p>
-        </div>
+  <!-- TRANG NHẬT KÝ CHUNG -->
+  <div id="logPage" role="dialog" aria-label="Nhật ký vận hành">
+    <div class="log-top"><button class="btn" id="logBack" type="button">← Quay lại</button><h2>📒 Nhật ký chung</h2></div>
+    <div class="wrap" style="padding:0 14px">
+      <div class="chips" id="logAppChips"></div>
+      <div class="chips"><button class="chip" id="logLvAll" type="button">Tất cả</button><button class="chip" id="logLvErr" type="button">Cảnh báo + Lỗi</button></div>
+      <div class="btn-row" style="margin-bottom:10px">
+        <button class="btn primary" id="logCopy" type="button">📋 Copy</button>
+        <button class="btn" id="logDl" type="button">⬇ Tải .txt</button>
+        <button class="btn" id="logClr" type="button" style="color:#b91c1c">🗑 Xóa (mục đang lọc)</button>
       </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-        <button onclick="dismissExitBackupModal()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3 rounded-2xl border border-hl-brown/20 transition-colors">
-          Để sau (Tiếp tục)
-        </button>
-        <button onclick="exportBackupAndCloseModal()" class="bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3.5 px-3 rounded-2xl shadow-md transition-colors">
-          📤 Xuất Backup (.json) ngay
-        </button>
-      </div>
+      <div id="logList"></div>
     </div>
   </div>
 
-  <!-- MODAL 0: HỎI DỌN DỮ LIỆU ĐÃ ĐÁO HẠN 30 NGÀY (DỮ LIỆU ĐÃ ĐƯỢC LƯU AN TOÀN XUỐNG Ổ TRƯỚC KHI MỞ MODAL) -->
-  <div id="retentionPromptModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-    <div class="bg-white w-full max-w-lg rounded-3xl animate-slide-up p-5 space-y-4 shadow-xl border border-hl-brown/15">
-      <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg shrink-0">🧹</div>
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Có dữ liệu đã đáo hạn 30 ngày</h3>
-          <p id="retentionPromptSummary" class="text-xs text-hl-brown/80 mt-1 leading-relaxed"></p>
-        </div>
-      </div>
+  <script src="./shared-core.js"></script>
+  <script>
+    (function () {
+      var SA = window.SuperApp;
+      if (!SA) { document.getElementById('appGrid').textContent = 'Không tải được shared-core.js'; return; }
+      SA.enter('launcher');
+      document.getElementById('suiteName').textContent = SA.SUITE_NAME;
+      document.title = SA.SUITE_NAME;
 
-      <div class="bg-hl-cream rounded-2xl p-3.5 border border-hl-brown/10 space-y-2 text-xs text-hl-brown/85">
-        <p><strong>🔒 An toàn tuyệt đối:</strong> Các mục này <strong>đã được chuyển vào Ô lưu trữ riêng và ghi xuống ổ đĩa</strong> ngay khi mở web. Nếu bạn đóng tab lúc này, dữ liệu vẫn nguyên vẹn.</p>
-        <p><strong>• Giữ lại trong Ô lưu trữ:</strong> Xem lại bất cứ lúc nào trong tab Nhật ký.</p>
-        <p><strong>• Xóa thật ngay bây giờ:</strong> Dọn sạch vĩnh viễn các mục đã quá hạn để nhẹ bộ nhớ.</p>
-      </div>
+      var last = SA.lastApp();
+      var html = SA.APPS.map(function (a) {
+        var badge = (last && last.id === a.id) ? '<span class="badge-last">Mở gần nhất</span>' : '';
+        return '<a class="app-card" href="' + SA.escapeHTML(a.file) + '" style="background:' + SA.escapeHTML(a.color) + '">' +
+          '<span class="app-icon" aria-hidden="true">' + a.emoji + '</span>' +
+          '<span class="app-body"><div class="app-name">' + SA.escapeHTML(a.name) + '</div>' +
+          '<div class="app-desc">' + SA.escapeHTML(a.desc) + '</div>' + badge + '</span>' +
+          '<span class="app-go" aria-hidden="true">›</span></a>';
+      }).join('');
+      document.getElementById('appGrid').innerHTML = html;
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-        <button onclick="keepArchiveAndCloseModal()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3 rounded-2xl border border-hl-brown/20 transition-colors">
-          Giữ trong Ô lưu trữ riêng
-        </button>
-        <button onclick="confirmDeleteArchive30d()" class="bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3.5 px-3 rounded-2xl shadow-md transition-colors">
-          🗑️ Xóa thật các mục quá hạn
-        </button>
-      </div>
-    </div>
-  </div>
+      function renderStorageMeter() {
+        if (typeof SA.getStorageStats !== 'function') return;
+        var st = SA.getStorageStats(5, 0.6);
+        var badge = document.getElementById('storageBadge');
+        var usedEl = document.getElementById('storageUsedText');
+        var freeEl = document.getElementById('storageFreeText');
+        var fill = document.getElementById('storageBarFill');
+        var warn = document.getElementById('storageWarnNote');
+        var pTitle = document.getElementById('localPendingTitle');
+        var pTags = document.getElementById('localPendingTags');
 
-  <!-- MODAL: DÁN ĐÈ TỌA ĐỘ THÔNG MINH + MAP LIVE TRỰC TIẾP (HỖ TRỢ MỌI QUÁN) -->
-  <div id="overwriteCoordsModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-    <div class="bg-white w-full max-w-lg rounded-3xl animate-slide-up p-5 space-y-3 shadow-xl border border-hl-brown/15 max-h-[94vh] overflow-y-auto">
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <h3 class="text-base font-extrabold text-hl-brown">📍 Dán đè tọa độ &amp; Map Live</h3>
-            <span id="owStoreKindBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-hl-sand text-hl-brown"></span>
-          </div>
-          <p id="owStoreTitle" class="text-xs font-bold text-hl-red mt-0.5"></p>
-          <p id="owStoreAddr" class="text-[11px] text-hl-brown/75 mt-0.5"></p>
-        </div>
-        <button type="button" onclick="closeModal('overwriteCoordsModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown shrink-0">✕</button>
-      </div>
+        if (usedEl) usedEl.textContent = 'Đã dùng: ' + st.usedMB + ' MB (' + st.usedPercent + '%)';
+        if (freeEl) freeEl.textContent = 'Còn trống: ' + st.freeMB + ' MB (' + st.freePercent + '%)';
+        if (fill) {
+          fill.style.width = Math.min(100, st.usedPercent) + '%';
+          fill.style.background = st.isOverSafeLimit ? '#d97706' : '#16a34a';
+        }
+        if (badge) {
+          badge.className = 'storage-badge ' + (st.isOverSafeLimit ? 'warn' : 'ok');
+          badge.textContent = st.isOverSafeLimit ? ('⚠️ Vượt 60% (' + st.usedPercent + '%)') : ('An toàn • Trống ' + st.freePercent + '%');
+        }
+        if (warn) warn.classList.toggle('show', !!st.isOverSafeLimit);
 
-      <!-- Thao tác nhanh 1 chạm: Mở Maps, Tự dò, Vị trí hiện tại (so sánh) & Dán & Lưu -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        <a id="owOpenGmapsBtn" onclick="owAwaitingMapsStoreId = overwriteModalStoreId; owLastClipTried = '';" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">
-          <span>🗺️ Mở Maps</span>
-        </a>
-        <button type="button" id="owAutoLookupBtn" onclick="autoLookupCoordsForOverwriteModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">
-          <span>🔍 Tự dò tọa độ</span>
-        </button>
-        <button type="button" id="owCurrentLocBtn" onclick="compareCurrentLocationInOverwriteModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center" title="Lấy GPS vị trí hiện tại để so sánh khoảng cách và độ lệch với ghim trên Map Live">
-          <span>📍 Vị trí hiện tại</span>
-        </button>
-        <button type="button" onclick="pasteIntoOverwriteModal(true)" class="bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">
-          <span>📋 Dán &amp; Lưu</span>
-        </button>
-      </div>
+        var p = st.pendingLocal;
+        if (pTitle) pTitle.textContent = 'Dữ liệu đang lưu trên local (' + p.totalPendingExports + ')';
+        if (pTags) {
+          var tags = [
+            { label: '☕ Coffee mới: ' + p.coffeeStores, active: p.coffeeStores > 0 },
+            { label: '🍜 Đồ ăn ghim mới: ' + p.foodPins, active: p.foodPins > 0 },
+            { label: '📰 Báo mới: ' + p.newsSources, active: p.newsSources > 0 }
+          ];
+          if (p.coffeeJournal > 0) tags.push({ label: '📝 Nhật ký Coffee: ' + p.coffeeJournal, active: false });
+          if (p.newsLater > 0) tags.push({ label: '🔖 Đọc sau: ' + p.newsLater, active: false });
+          pTags.innerHTML = tags.map(function (t) {
+            return '<span class="local-tag' + (t.active ? ' active' : '') + '">' + SA.escapeHTML(t.label) + '</span>';
+          }).join('');
+        }
+      }
+      renderStorageMeter();
+      // Được chuyển về từ lời nhắc backup của app khác: cuộn tới khung Sao lưu và nháy sáng
+      if (location.hash === '#backup') {
+        var bk = document.getElementById('backupPanel');
+        if (bk) { setTimeout(function () { bk.scrollIntoView({ behavior: 'smooth', block: 'center' }); bk.classList.add('flash-backup'); SA.toast('Bấm "⬇ Xuất sao lưu" để lưu file backup'); }, 300); }
+      }
+      window.addEventListener('pageshow', renderStorageMeter);
+      window.addEventListener('storage', renderStorageMeter);
 
-      <!-- Khung đối chiếu Vị trí hiện tại vs Map Live -->
-      <div id="owUserCompareBox" class="bg-indigo-50/90 border border-indigo-200 rounded-xl px-3 py-2 text-[11px] text-indigo-950 flex items-center justify-between gap-2 flex-wrap">
-        <span id="owUserCompareText" class="leading-snug">📍 Bấm <b>"Vị trí hiện tại"</b> để đo khoảng cách &amp; đối chiếu chỗ bạn đang đứng với ghim Map Live.</span>
-        <button type="button" id="owUseCurrentStandingBtn" onclick="fillCurrentStandingCoordsToInput()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] px-2.5 py-1 rounded-lg shrink-0" title="Chỉ dùng khi bạn đang đứng ngay tại mặt tiền quán">📌 Đang đứng tại quán</button>
-      </div>
+      document.getElementById('btnExport').addEventListener('click', function () { SA.exportAll(); renderStorageMeter(); });
+      var file = document.getElementById('fileRestore'), msg = document.getElementById('restoreMsg');
+      document.getElementById('btnRestore').addEventListener('click', function () { file.click(); });
+      file.addEventListener('change', function () {
+        var f = file.files && file.files[0]; if (!f) return;
+        if (!confirm('Khôi phục sẽ GHI ĐÈ dữ liệu hiện có trên máy này bằng dữ liệu trong file. Tiếp tục?')) { file.value = ''; return; }
+        SA.importAll(f).then(function (n) {
+          renderStorageMeter();
+          msg.style.color = '#15803d'; msg.textContent = '✅ Đã khôi phục ' + n + ' mục dữ liệu. Mở lại từng app để thấy kết quả.';
+        }, function (e) {
+          msg.style.color = '#b91c1c'; msg.textContent = '⚠️ ' + e.message;
+        }).then(function () { file.value = ''; });
+      });
 
-      <!-- Bản đồ Map Live nhúng trực tiếp của chính quán này -->
-      <div class="rounded-2xl overflow-hidden border border-hl-brown/15 bg-hl-cream">
-        <div class="flex items-center justify-between gap-2 px-3 py-1.5 bg-hl-sand/70 border-b border-hl-brown/10 text-[11px]">
-          <span id="owLiveMapLabel" class="font-bold text-hl-brown truncate">🗺️ Map Live vị trí đang lưu</span>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" id="owMapTypeRoadBtn" onclick="setOverwriteMapType('m')" class="px-2 py-0.5 rounded font-bold bg-hl-brown text-white">Bản đồ</button>
-            <button type="button" id="owMapTypeSatBtn" onclick="setOverwriteMapType('k')" class="px-2 py-0.5 rounded font-bold text-hl-brown hover:bg-hl-brown/10">Vệ tinh</button>
-          </div>
-        </div>
-        <div class="relative w-full h-44 bg-slate-100">
-          <iframe id="owLiveMapFrame" title="Map Live quán cà phê" loading="lazy" referrerpolicy="no-referrer-when-downgrade" class="w-full h-full border-0"></iframe>
-        </div>
-        <div class="px-3 py-1.5 bg-white border-t border-hl-brown/10 flex items-center justify-between gap-2 text-[10px] text-hl-brown/75">
-          <span id="owLiveMapSubHint">Đang hiển thị ghim hiện tại trên bản đồ thực tế.</span>
-          <a id="owLiveMapExternalPin" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="font-bold text-sky-700 hover:underline shrink-0">Xem ghim này ↗</a>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2 text-[11px]">
-        <div class="bg-hl-cream rounded-xl p-2.5 border border-hl-brown/10">
-          <p id="owBaselineLabel" class="font-bold text-hl-brown/65 uppercase text-[10px]">Tọa độ gốc (Baseline)</p>
-          <p id="owBaselineCoords" class="font-mono font-bold text-hl-brown mt-0.5">--</p>
-        </div>
-        <div class="bg-hl-cream rounded-xl p-2.5 border border-hl-brown/10">
-          <p class="font-bold text-hl-brown/65 uppercase text-[10px]">Đang lưu hiện tại</p>
-          <p id="owCurrentCoords" class="font-mono font-bold text-hl-brown mt-0.5">--</p>
-        </div>
-      </div>
-
-      <div class="space-y-1.5">
-        <div class="flex items-center justify-between gap-2">
-          <label class="text-xs font-bold text-hl-brown">Dán link Google Maps hoặc tọa độ mới</label>
-          <button type="button" onclick="pasteIntoOverwriteModal(false)" class="text-[11px] font-bold bg-hl-sand hover:bg-hl-brown/15 text-hl-red px-2.5 py-1 rounded-lg border border-hl-brown/15">📋 Dán để xem trước</button>
-        </div>
-        <textarea id="owCoordsInput" rows="2" oninput="refreshOverwritePreview()" placeholder="Dán URL Google Maps đầy đủ (ưu tiên !3d...!4d... trước @lat,lng) hoặc 10.7937, 106.6095..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red"></textarea>
-      </div>
-
-      <div id="owPreviewBox" class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-950 space-y-1">
-        <p id="owPreviewStatus" class="font-semibold">Bấm "Mở quán trên Maps" → chạm đúng ghim quán → copy link → quay lại bấm "Dán &amp; Lưu 1 chạm".</p>
-        <p id="owPreviewDelta" class="text-[11px] opacity-90"></p>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 pt-0.5">
-        <button type="button" id="btnRestoreBaselineModal" onclick="restoreBaselineCoordsForModal()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-2.5 px-3 rounded-2xl border border-hl-brown/15">↺ Khôi phục gốc</button>
-        <button type="button" id="btnOwVerifyCoord" onclick="verifyCoordFromOverwriteModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 px-3 rounded-2xl shadow-xs" title="Map Live đã đúng rồi: giữ nguyên tọa độ đang hiện & xác thực + đóng">✓ Xác thực vị trí trên Map</button>
-        <button type="button" id="btnOwUnverifyCoord" onclick="unverifyCoordFromOverwriteModal()" class="hidden bg-red-100 hover:bg-red-200 text-hl-red font-bold text-xs py-2.5 px-3 rounded-2xl border border-red-300">✕ Xóa xác thực</button>
-        <button type="button" onclick="confirmOverwriteCoordsModal()" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3 px-4 rounded-2xl shadow-md" title="Lưu tọa độ mới vừa nhập/dán, tự xác thực & đóng cửa sổ">💾 Lưu mới &amp; Xác thực (Đóng)</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 1: CHI TIẾT QUÁN & BIỂU ĐỒ GIỜ ĐÔNG -->
-  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto animate-slide-up p-5 space-y-4">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span id="modalStoreArea" class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-hl-red/10 text-hl-red"></span>
-            <span id="modalStoreBrand" class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-hl-sand text-hl-brown"></span>
-          </div>
-          <div class="flex items-center gap-2 mt-1 flex-wrap">
-            <h3 id="modalStoreName" class="text-lg font-extrabold text-hl-brown leading-snug"></h3>
-            <button type="button" id="btnPinStoreModal" class="text-[11px] font-bold px-2 py-0.5 rounded-lg border transition-colors bg-hl-sand text-hl-brown border-hl-brown/15">☆ Ghim</button>
-            <button type="button" id="btnEditNameModal" class="text-[11px] font-bold bg-hl-sand hover:bg-hl-brown/15 text-hl-brown px-2 py-0.5 rounded-lg border border-hl-brown/15 transition-colors">✏️ Edit tên</button>
-            <button type="button" id="btnEditAddressModal" class="text-[11px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-950 px-2 py-0.5 rounded-lg border border-sky-300 transition-colors" title="Sửa địa chỉ / ghim lại vị trí quán này">📍 Edit địa chỉ</button>
-            <button type="button" id="btnAddToGroupModal" class="text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 px-2 py-0.5 rounded-lg border border-amber-300 transition-colors">📁 Nhóm</button>
-            <button type="button" id="btnDeleteStoreModal" class="text-[11px] font-bold bg-red-50 hover:bg-red-100 text-hl-red px-2 py-0.5 rounded-lg border border-red-200 transition-colors">🗑️ Xóa quán</button>
-          </div>
-          <p id="modalStoreAddress" class="text-xs text-hl-brown/75 mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('detailModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown hover:bg-hl-brown/20 shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2.5">
-        <div class="bg-hl-cream p-3 rounded-2xl border border-hl-brown/10">
-          <p class="text-[11px] font-semibold text-hl-brown/60">Giờ hoạt động</p>
-          <p id="modalStoreHours" class="text-sm font-bold text-hl-brown mt-0.5"></p>
-          <p id="modalStoreType" class="text-[11px] text-hl-brown/70 mt-0.5"></p>
-        </div>
-        <div class="bg-hl-cream p-3 rounded-2xl border border-hl-brown/10">
-          <div class="flex items-center justify-between gap-1">
-            <p class="text-[11px] font-semibold text-hl-brown/60">Quy mô & Sức chứa</p>
-            <button id="btnEditSizeModal" class="text-[11px] font-bold text-hl-red underline shrink-0">Sửa quy mô</button>
-          </div>
-          <p id="modalStoreSize" class="text-sm font-bold text-hl-brown mt-0.5"></p>
-          <p id="modalStoreCapacity" class="text-[11px] text-hl-brown/75 mt-0.5"></p>
-        </div>
-      </div>
-
-      <div class="bg-hl-cream p-3 rounded-2xl border border-hl-brown/10">
-        <div class="flex items-center justify-between">
-          <p class="text-[11px] font-semibold text-hl-brown/60">Ổ cắm điện</p>
-          <button id="btnEditSocketModal" class="text-[11px] font-bold text-hl-red underline">Sửa ổ cắm</button>
-        </div>
-        <p id="modalStoreSocketLevel" class="text-sm font-bold text-hl-brown mt-0.5"></p>
-        <p id="modalStoreSocketNote" class="text-[11px] text-hl-brown/75 mt-0.5 leading-snug"></p>
-      </div>
-<div class="bg-hl-cream p-3.5 rounded-2xl border border-hl-brown/10 space-y-2.5">
-        <!-- Hàng tiêu đề biểu đồ + Bộ nút chọn T2-T6 / T7-CN -->
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h4 class="text-xs font-bold text-hl-brown flex items-center gap-1.5">
-              <span>Chẩn đoán mật độ theo giờ (v64)</span>
-              <span id="modalCrowdClusterBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800"></span>
-            </h4>
-            <p id="modalChartDayType" class="text-[11px] text-hl-brown/65"></p>
-          </div>
-          <span id="modalCrowdStatusBadge" class="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-gray-200 text-gray-700 shrink-0">Hiện tại: --</span>
-        </div>
-
-        <!-- (v64) Thanh chọn 7 ngày T2 -> CN (thay thế 2 nút T2-T6 / T7-CN cũ, vẫn chỉ 1 biểu đồ) -->
-        <div id="modalChartDayTabs" class="grid grid-cols-7 gap-1 bg-white p-1 rounded-lg border border-hl-brown/10">
-          <button id="btnChartDay0" type="button" onclick="switchChartDayIdx(0)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">T2</button>
-          <button id="btnChartDay1" type="button" onclick="switchChartDayIdx(1)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">T3</button>
-          <button id="btnChartDay2" type="button" onclick="switchChartDayIdx(2)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">T4</button>
-          <button id="btnChartDay3" type="button" onclick="switchChartDayIdx(3)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">T5</button>
-          <button id="btnChartDay4" type="button" onclick="switchChartDayIdx(4)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">T6</button>
-          <button id="btnChartDay5" type="button" onclick="switchChartDayIdx(5)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">T7</button>
-          <button id="btnChartDay6" type="button" onclick="switchChartDayIdx(6)" class="py-1 rounded text-[11px] font-bold relative text-hl-brown">CN</button>
-        </div>
-
-        <!-- Hàng nút "Thêm quán" và nút "Tìm GPS" ngay trong cửa sổ Biểu đồ giờ -->
-        <div class="grid grid-cols-2 gap-2 pt-0.5">
-          <!-- Nút 1: Thêm quán -->
-          <button
-            type="button"
-            id="btnAddStoreInChart"
-            onclick="openAddStoreModal()"
-            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition-all"
-          >
-            <span>+ Thêm quán</span>
-          </button>
-
-          <!-- Nút 2: Tìm GPS vị trí hiện tại để đo khoảng cách tới quán đang xem -->
-          <button
-            type="button"
-            onclick="requestUserLocation()"
-            class="bg-[#D4A359] hover:bg-[#e0b26b] text-[#2D1E17] font-extrabold text-xs py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 shadow-xs active:scale-95 transition-all"
-          >
-            <span>📍 Tìm GPS</span>
-          </button>
-        </div>
-<!-- XÓA ĐẾN DÒNG NÀY -->
-
-        <div id="modalCrowdDiagnosticBox" class="bg-white rounded-xl p-2.5 border border-hl-brown/10 text-[11px] space-y-1.5"></div>
-
-        <div class="relative pt-5">
-          <div id="crowdChartBars" class="h-36 flex items-end justify-between gap-1 pb-1 px-1 border-b border-hl-brown/15"></div>
-        </div>
-        <div class="flex justify-between text-[10px] font-semibold text-hl-brown/60 px-1">
-          <span>06h</span><span>09h</span><span>12h</span><span>15h</span><span>18h</span><span>21h</span><span>23h</span>
-        </div>
-        <p id="modalChartPeakText" class="text-[11px] font-bold text-hl-brown/75 text-center"></p>
-
-        <div class="flex items-center justify-center flex-wrap gap-3 pt-1 text-[10px] font-semibold text-hl-brown/80">
-          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></i> Tại quán (Vắng)</span>
-          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></i> Tại quán (Vừa)</span>
-          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-hl-red inline-block"></i> Tại quán (Đông)</span>
-          <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-sm bg-sky-500/80 inline-block"></i> Tải đơn App</span>
-          <span class="flex items-center gap-1"><i class="w-3 border-t-2 border-dashed border-hl-brown/70 inline-block"></i> TB mọi ngày</span>
-        </div>
-      </div>
-
-      <!-- Hàng nút mở nhanh Google Maps (Live) và ShopeeFood của đúng quán đang xem -->
-    <div class="grid grid-cols-2 gap-2.5 pt-1">
-      <a id="modalGmapsLink" href="#" target="_blank" rel="noopener noreferrer" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3 px-3 rounded-2xl flex items-center justify-center gap-1.5 border border-hl-brown/15">
-        <span>🗺️ Google Maps (Live)</span>
-      </a>
-      <!-- Bấm vào đây để nhảy sang ShopeeFood kiểm tra tình trạng đơn / giao hàng của quán -->
-      <a id="modalShopeeLink" href="#" target="_blank" rel="noopener noreferrer" class="bg-orange-100 hover:bg-orange-200 text-orange-950 font-bold text-xs py-3 px-3 rounded-2xl flex items-center justify-center gap-1.5 border border-orange-300">
-        <span>🧡 ShopeeFood</span>
-      </a>
-    </div>
-
-    <button id="modalBtnCheckin" class="w-full bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3.5 px-3 rounded-2xl flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform">
-      <span>✓ Check-in đã tới</span>
-    </button>
-    </div>
-  </div>
-
-  <!-- MODAL 1B: ĐỔI TÊN QUÁN -->
-  <div id="editStoreNameModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Đổi tên quán</h3>
-          <p class="text-xs text-hl-brown/70 mt-0.5">Tự động tách & cập nhật ô thương hiệu theo tên mới</p>
-        </div>
-        <button onclick="closeModal('editStoreNameModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="saveStoreNameOverride(event)" class="space-y-3.5">
-        <input type="hidden" id="editStoreNameId">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Tên quán mới</label>
-          <input type="text" id="editStoreNameInput" required placeholder="Nhập tên quán muốn đổi..." oninput="checkEditStoreDuplicateLive()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-          <div id="editStoreDuplicateAlert" class="hidden mt-1.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-hl-red font-semibold"></div>
-        </div>
-        <div class="bg-hl-cream rounded-xl p-3 border border-hl-brown/10">
-          <p class="text-[11px] font-bold text-hl-brown/60 uppercase">Địa chỉ (giữ nguyên)</p>
-          <p id="editStoreFixedAddress" class="text-xs text-hl-brown/85 mt-1 leading-relaxed"></p>
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" id="btnResetStoreName" onclick="resetStoreNameOverride()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3.5 rounded-2xl border border-hl-brown/15 transition-colors">Khôi phục tên gốc</button>
-          <button type="submit" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu tên quán</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 1B-1: SỬA ĐỊA CHỈ QUÁN (dùng để sửa các quán bị ghim trùng địa chỉ / vị trí quán khác) -->
-  <div id="editStoreAddressModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Sửa địa chỉ quán</h3>
-          <p id="editStoreAddressStoreName" class="text-xs text-hl-brown/70 mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('editStoreAddressModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="saveStoreAddressOverride(event)" class="space-y-3.5">
-        <input type="hidden" id="editStoreAddressId">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Địa chỉ mới</label>
-          <textarea id="editStoreAddressInput" rows="2" required oninput="updateEditAddressMapsLink()" placeholder="Nhập địa chỉ đúng của quán (số nhà, đường, phường, quận)..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red"></textarea>
-        </div>
-        <div class="bg-hl-cream rounded-xl p-3 border border-hl-brown/10 space-y-1">
-          <p class="text-[11px] font-bold text-hl-brown/60 uppercase">Địa chỉ đang lưu</p>
-          <p id="editStoreAddressCurrent" class="text-xs text-hl-brown/85 leading-relaxed"></p>
-          <p id="editStoreAddressCoords" class="text-[11px] font-semibold text-hl-brown/70"></p>
-        </div>
-        <div id="editStoreAddressDupAlert" class="hidden rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-hl-red font-semibold"></div>
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Ghim lại vị trí (tuỳ chọn): dán link Google Maps hoặc tọa độ</label>
-          <input type="text" id="editStoreAddressCoordsInput" placeholder="vd: 10.80055, 106.62760 hoặc link Google Maps có ghim quán" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-xs font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-          <p class="text-[11px] text-hl-brown/65 mt-1 leading-snug">Để trống = giữ nguyên tọa độ hiện tại, chỉ đổi chữ địa chỉ. Muốn tự dò tọa độ theo địa chỉ mới thì bấm nút "Lưu &amp; ghim lại vị trí".</p>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <a id="editStoreAddressMapsBtn" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] py-2.5 px-2 rounded-xl flex items-center justify-center gap-1 shadow-xs text-center">🗺️ Mở Maps tìm địa chỉ</a>
-          <button type="button" id="btnResetStoreAddress" onclick="resetStoreAddressOverride()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-[11px] py-2.5 px-2 rounded-xl border border-hl-brown/15">↺ Khôi phục địa chỉ gốc</button>
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" onclick="saveStoreAddressOverride(null, true)" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-xs py-3.5 px-3 rounded-2xl">📍 Lưu &amp; ghim lại vị trí</button>
-          <button type="submit" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu địa chỉ</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 1B-2: ĐỔI TÊN NHÓM THƯƠNG HIỆU COFFEE -->
-  <div id="editBrandGroupModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Đổi tên nhóm thương hiệu</h3>
-          <p id="editBrandGroupSubtitle" class="text-xs text-hl-brown/70 mt-0.5">Cập nhật tên nhóm cho toàn bộ quán thuộc nhóm này</p>
-        </div>
-        <button onclick="closeModal('editBrandGroupModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="saveBrandGroupRename(event)" class="space-y-3.5">
-        <input type="hidden" id="editBrandGroupOldName">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Tên nhóm Coffee mới</label>
-          <input type="text" id="editBrandGroupNewInput" required placeholder="Nhập tên nhóm mới (ví dụ: Coffee Trung Nguyên)..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-        </div>
-        <div class="bg-hl-cream rounded-xl p-3 border border-hl-brown/10 space-y-1">
-          <p class="text-[11px] font-bold text-hl-brown/60 uppercase">Danh sách quán sẽ cập nhật</p>
-          <p id="editBrandGroupAffectedList" class="text-xs text-hl-brown/85 leading-relaxed"></p>
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" onclick="closeModal('editBrandGroupModal')" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-4 rounded-2xl border border-hl-brown/15 transition-colors">Hủy</button>
-          <button type="submit" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu tên nhóm</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 1C: SỬA QUY MÔ & SỨC CHỨA QUÁN -->
-  <div id="editStoreSizeModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Chỉnh sửa quy mô quán</h3>
-          <p id="editSizeModalStoreName" class="text-xs text-hl-red font-semibold mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('editStoreSizeModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="saveStoreSizeOverride(event)" class="space-y-3.5">
-        <input type="hidden" id="editStoreSizeId">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Mức quy mô theo thực tế / ngoại quan</label>
-          <select id="editStoreSizeSelect" onchange="suggestCapacityForEditSize()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown">
-            <option value="large">🏢 Lớn (Rộng rãi / nhiều bàn / nhiều tầng)</option>
-            <option value="medium">🏠 Vừa (Mặt bằng tiêu chuẩn)</option>
-            <option value="small">☕ Nhỏ (Gọn nhẹ / ít bàn)</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Ước lượng sức chứa (ghi chú tự do)</label>
-          <input type="text" id="editStoreCapacityInput" required placeholder="Ví dụ: ~50-80 người (ước lượng)" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" onclick="resetStoreSizeOverride()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3.5 rounded-2xl border border-hl-brown/15 transition-colors">Khôi phục gốc</button>
-          <button type="submit" class="flex-1 bg-hl-brown hover:bg-hl-brownLight text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu quy mô</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 2: CHECK-IN NHẬT KÝ ĐÃ TỚI -->
-  <div id="checkinModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Ghi nhật ký đã tới quán</h3>
-          <p class="text-xs text-hl-brown/70">Lưu cố định mốc UTC bất biến & hạn 30 ngày</p>
-        </div>
-        <button onclick="closeModal('checkinModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-
-      <form id="checkinForm" onsubmit="saveCheckinEntry(event)" class="space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Chọn quán cà phê</label>
-          <select id="checkinStoreSelect" required class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-medium text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red"></select>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Thời gian Check-in</label>
-            <input type="datetime-local" id="checkinDateTime" required class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-medium text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Thời gian Check-out (tuỳ chọn)</label>
-            <input type="datetime-local" id="checkoutDateTime" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-medium text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Độ đông thực tế</label>
-            <select id="checkinCrowdActual" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-xs font-semibold text-hl-brown">
-              <option value="Vắng khách">🍃 Vắng khách</option>
-              <option value="Vừa phải" selected>🙂 Vừa phải</option>
-              <option value="Rất đông">🔥 Rất đông / Hết bàn</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Tình trạng ổ cắm</label>
-            <select id="checkinSocketActual" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-xs font-semibold text-hl-brown">
-              <option value="Có ổ cắm trống">⚡ Có ổ cắm trống</option>
-              <option value="Kín ổ cắm">🔌 Có nhưng đã kín</option>
-              <option value="Không cần dùng">☕ Không cần dùng</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Món đã gọi & Ghi chú chỗ ngồi</label>
-          <textarea id="checkinNote" rows="2" placeholder="Ví dụ: Phin Sữa Đá, ngồi bàn dài tầng 1 sát ổ điện..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm text-hl-brown placeholder-hl-brown/45 focus:outline-none focus:ring-2 focus:ring-hl-red"></textarea>
-        </div>
-
-        <button type="submit" class="w-full bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">
-          Lưu vào Nhật ký của tôi
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 2B: THÊM QUÁN MỚI (SIÊU GỌN + TỰ ĐỘNG BẮT LINK GOOGLE MAPS) -->
-  <div id="addStoreModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Thêm quán mới nhanh</h3>
-          <p class="text-xs text-hl-brown/70">Dán link Maps 1 chạm hoặc chỉ cần nhập Tên + Địa chỉ</p>
-        </div>
-        <button onclick="closeModal('addStoreModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-
-      <form id="addStoreForm" onsubmit="saveCustomStore(event)" class="space-y-3">
-        <!-- BƯỚC 1: DÁN LINK GOOGLE MAPS (TỰ ĐIỀN TÊN + TỌA ĐỘ CHUẨN) -->
-        <div class="bg-sky-50/90 rounded-2xl p-3 border border-sky-200 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-extrabold text-sky-950">🔗 Dán link Google Maps (Tự điền tên &amp; tọa độ)</label>
-            <button type="button" onclick="pasteFromClipboardAndParse()" class="text-[11px] font-extrabold bg-sky-600 hover:bg-sky-700 text-white px-2.5 py-1 rounded-lg shadow-xs active:scale-95 transition-transform">📋 Dán 1 chạm</button>
-          </div>
-          <textarea id="gmapsSmartInput" rows="2" placeholder="Dán link Google Maps (/place/..., /dir/..., @lat,lng) hoặc bỏ trống nếu nhập tay..." class="w-full bg-white border border-sky-200 rounded-xl px-3 py-2 text-xs text-hl-brown focus:outline-none focus:ring-2 focus:ring-sky-500" oninput="handleSmartGoogleInput(this.value)"></textarea>
-          <p id="gmapsParseStatus" class="text-[11px] font-semibold text-sky-900/80">Nếu chưa có link Maps, cứ nhập Tên &amp; Địa chỉ bên dưới — app sẽ tự định vị sau khi lưu.</p>
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <label class="text-xs font-bold text-hl-brown">Tên quán *</label>
-            <span id="newStoreBrandPreview" class="text-[11px] font-bold px-2 py-0.5 rounded bg-hl-sand text-hl-brown">Ô thương hiệu: —</span>
-          </div>
-          <input type="text" id="newStoreName" required placeholder="Ví dụ: Highlands Coffee 123 Nguyễn Trãi..." oninput="updateNewStoreBrandPreview(); runSmartSizeInference(); checkAddStoreDuplicateLive()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown">
-          <div id="newStoreDuplicateAlert" class="hidden mt-1.5 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-hl-red font-semibold"></div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Địa chỉ quán * <span class="font-normal text-hl-brown/65">(tự nhận diện Quận/Khu vực)</span></label>
-          <input type="text" id="newStoreAddress" required placeholder="Ví dụ: 123 Nguyễn Trãi, P. 2, Quận 5" oninput="autoDetectAreaDistrictFromAddress(this.value); runSmartSizeInference()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-xs font-medium text-hl-brown">
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Mức ổ cắm điện</label>
-            <select id="newStoreSocketLevel" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-              <option value="high" selected>⚡ Nhiều ổ cắm</option>
-              <option value="medium">🔌 Khá / Trung bình</option>
-              <option value="low">🪫 Ít ổ cắm</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-hl-brown mb-1">Quy mô quán</label>
-            <select id="newStoreSizeCategory" onchange="handleManualSizeChange()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2 text-xs font-semibold text-hl-brown">
-              <option value="large">🏢 Lớn</option>
-              <option value="medium" selected>🏠 Vừa</option>
-              <option value="small">☕ Nhỏ</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- TÙY CHỌN NÂNG CAO (THU GỌN MẶC ĐỊNH ĐỂ THÊM QUÁN SIÊU NHANH) -->
-        <details class="bg-hl-cream/80 rounded-xl border border-hl-brown/15 px-3 py-2">
-          <summary class="text-xs font-bold text-hl-brown cursor-pointer select-none">⚙️ Tùy chọn thêm (Khu vực, Tọa độ, Giờ mở cửa…)</summary>
-          <div class="pt-2.5 space-y-2.5">
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Khu vực hiển thị</label>
-                <input type="text" id="newStoreArea" value="Bình Tân" oninput="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Quận / Huyện</label>
-                <input type="text" id="newStoreDistrict" value="Bình Tân" oninput="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Loại hình</label>
-                <select id="newStoreType" onchange="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
-                  <option value="Streetfront 2 tầng" selected>Streetfront 2 tầng</option>
-                  <option value="Streetfront không gian lớn">Streetfront không gian lớn</option>
-                  <option value="Streetfront mặt tiền">Streetfront mặt tiền</option>
-                  <option value="Khu dân cư">Khu dân cư</option>
-                  <option value="Trung tâm thương mại">Trung tâm thương mại</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Giờ hoạt động</label>
-                <select id="newStoreHoursPreset" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-hl-brown">
-                  <option value="06:30 - 23:00|6.5|23.0" selected>06:30 - 23:00</option>
-                  <option value="07:00 - 22:30|7.0|22.5">07:00 - 22:30</option>
-                  <option value="08:00 - 22:00|8.0|22.0">08:00 - 22:00</option>
-                </select>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Ước lượng sức chứa</label>
-                <input type="text" id="newStoreCapacityEst" value="~40-65 người" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs text-hl-brown">
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Ghi chú ổ cắm</label>
-                <input type="text" id="newStoreSocketNote" value="Ổ cắm dọc tường / bàn làm việc." oninput="runSmartSizeInference()" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs text-hl-brown">
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Vĩ độ (Lat - tự điền)</label>
-                <input type="number" step="any" id="newStoreLat" value="10.7769" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-mono text-hl-brown">
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-hl-brown mb-1">Kinh độ (Lng - tự điền)</label>
-                <input type="number" step="any" id="newStoreLng" value="106.7009" class="w-full bg-white border border-hl-brown/20 rounded-lg px-2.5 py-1.5 text-xs font-mono text-hl-brown">
-              </div>
-            </div>
-            <p id="sizeInferenceReason" class="text-[11px] text-amber-900/85 leading-snug"></p>
-          </div>
-        </details>
-
-        <button type="submit" class="w-full bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">
-          ✓ Lưu quán ngay
-        </button>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 3: CẬP NHẬT THÔNG TIN Ổ CẮM -->
-  <div id="socketModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Cập nhật tình trạng ổ cắm</h3>
-          <p id="socketModalStoreName" class="text-xs text-hl-red font-semibold mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('socketModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="saveSocketOverride(event)" class="space-y-3.5">
-        <input type="hidden" id="socketEditStoreId">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Mức độ ổ cắm điện</label>
-          <select id="socketLevelSelect" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown">
-            <option value="high">⚡ Nhiều ổ cắm</option>
-            <option value="medium">🔌 Khá / Trung bình</option>
-            <option value="low">🪫 Ít ổ cắm</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Vị trí ổ cắm cụ thể trong quán</label>
-          <input type="text" id="socketNoteInput" required class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm text-hl-brown">
-        </div>
-        <button type="submit" class="w-full bg-hl-brown hover:bg-hl-brownLight text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu cập nhật ổ cắm</button>
-      </form>
-    </div>
-  </div>
-
-  
-  <!-- MODAL: SỬA KHU VỰC HIỂN THỊ -->
-  <div id="editStoreAreaModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Sửa khu vực hiển thị</h3>
-          <p id="editAreaModalStoreName" class="text-xs text-hl-red font-semibold mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('editStoreAreaModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="saveStoreAreaOverride(event)" class="space-y-3.5">
-        <input type="hidden" id="editStoreAreaId">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Khu vực hiển thị mới</label>
-          <input type="text" id="editStoreAreaInput" required maxlength="60" placeholder="Ví dụ: Tây Thạnh, Khu Tên Lửa..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-        </div>
-        <div class="bg-hl-cream rounded-xl p-3 border border-hl-brown/10">
-          <p class="text-[11px] font-bold text-hl-brown/60 uppercase">Khu vực gốc</p>
-          <p id="editStoreAreaOriginal" class="text-xs text-hl-brown/85 mt-1 leading-relaxed"></p>
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" onclick="resetStoreAreaOverride()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3.5 rounded-2xl border border-hl-brown/15 transition-colors">Khôi phục gốc</button>
-          <button type="submit" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu khu vực</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: TẠO / ĐỔI TÊN NHÓM TỰ ĐẶT TÊN -->
-  <div id="groupNameModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 id="groupNameModalTitle" class="text-base font-extrabold text-hl-brown">Tạo nhóm mới</h3>
-          <p id="groupNameModalSubtitle" class="text-xs text-hl-brown/70 mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('groupNameModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="submitGroupName(event)" class="space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Tên nhóm</label>
-          <input type="text" id="groupNameInput" required maxlength="40" placeholder="Ví dụ: Coffee sáng" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" onclick="closeModal('groupNameModal')" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-4 rounded-2xl border border-hl-brown/15 transition-colors">Hủy</button>
-          <button type="submit" id="groupNameSubmitBtn" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: CHÉP / DI CHUYỂN SANG NHÓM TỰ ĐẶT TÊN -->
-  <div id="groupTransferModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
-    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto animate-slide-up p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">Chép / Di chuyển sang nhóm</h3>
-          <p id="transferSummary" class="text-xs text-hl-red font-semibold mt-0.5"></p>
-        </div>
-        <button onclick="closeModal('groupTransferModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
-      </div>
-      <form onsubmit="submitGroupTransfer(event)" class="space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold text-hl-brown mb-1">Nhóm đích</label>
-          <select id="transferTargetSelect" onchange="onTransferTargetChange()" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown"></select>
-        </div>
-        <div id="transferNewNameWrap" class="hidden">
-          <label class="block text-xs font-bold text-hl-brown mb-1">Tên nhóm mới</label>
-          <input type="text" id="transferNewGroupName" maxlength="40" placeholder="Ví dụ: Coffee sáng" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
-        </div>
-        <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
-          <p class="text-[11px] font-bold text-hl-brown uppercase tracking-wide">Cách thực hiện:</p>
-          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
-            <input type="radio" name="transferMode" value="copy" checked class="mt-0.5 accent-hl-red">
-            <span><strong>Copy:</strong> nhóm đích thêm nhóm con này, nhóm gốc giữ nguyên. Nhóm con luôn đồng bộ với nhóm thương hiệu bên ngoài (thêm/sửa/xóa quán ở đâu cũng cập nhật cả hai).</span>
-          </label>
-          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
-            <input type="radio" name="transferMode" value="move" class="mt-0.5 accent-hl-red">
-            <span><strong>Di chuyển:</strong> chuyển nhóm con từ nhóm tự đặt tên gốc sang nhóm đích. Nhóm thương hiệu bên ngoài luôn giữ nguyên và vẫn đồng bộ.</span>
-          </label>
-        </div>
-        <div class="bg-hl-cream rounded-xl p-3 border border-hl-brown/10 space-y-1">
-          <p class="text-[11px] font-bold text-hl-brown/60 uppercase">Danh sách quán sẽ chuyển</p>
-          <p id="transferMembersPreview" class="text-xs text-hl-brown/85 leading-relaxed"></p>
-        </div>
-        <div class="flex items-center gap-2.5 pt-1">
-          <button type="button" onclick="closeModal('groupTransferModal')" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-4 rounded-2xl border border-hl-brown/15 transition-colors">Hủy</button>
-          <button type="submit" class="flex-1 bg-hl-red hover:bg-hl-redDark text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Thực hiện</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL CẢNH BÁO GPS KHÔNG ỔN ĐỊNH (SAI SỐ <= 3 KM) -->
-  <div id="gpsUnstableModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">
-    <div class="bg-white w-full max-w-lg rounded-3xl animate-slide-up p-5 space-y-4 shadow-xl border border-hl-brown/15">
-      <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg shrink-0">📡</div>
-        <div>
-          <h3 class="text-base font-extrabold text-hl-brown">GPS không ổn định (sai số &le; 3 km)</h3>
-          <p id="gpsUnstableDesc" class="text-xs text-hl-brown/80 mt-1 leading-relaxed">
-            Đã thử bắt lại tín hiệu GPS 2 lần nhưng tín hiệu chưa ổn định. Hệ thống vẫn có thể dò các quán trong bán kính &le; 10 km với sai số &le; 3 km so với thực tế. Bạn có muốn chấp nhận không?
-          </p>
-        </div>
-      </div>
-      <div class="grid grid-cols-2 gap-2.5 pt-1">
-        <button type="button" onclick="cancelUnstableGpsFind()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3 rounded-2xl border border-hl-brown/20 transition-colors">
-          Hủy bỏ
-        </button>
-        <button type="button" onclick="acceptUnstableGpsFind()" class="bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3.5 px-3 rounded-2xl shadow-md transition-colors">
-          Chấp nhận
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- TOAST THÔNG BÁO NHANH -->
-  <div id="toastNotification" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-hl-brown text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
-    <span id="toastText">Đã lưu thành công</span>
-  </div>
-
-  <script src="./data.js"></script>
-  <!-- ========================================================================= -->
-<!-- [MỚI] TRANG MINI "GHI CHÚ" (GIẢI THÍCH 5 CỤM ĐỊA ĐIỂM)                     -->
-<!-- - Khi bấm nút "📝 Ghi chú" ở bất kỳ quán nào, khung này sẽ bật lên.        -->
-<!-- ========================================================================= -->
-<div id="clusterNoteMiniPage" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeClusterNoteMiniPage()">
-  <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-hl-brown/15 overflow-hidden flex flex-col max-h-[85vh]">
-    
-    <!-- Phần tiêu đề của khung Ghi chú -->
-    <div class="bg-hl-brown text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2">
-        <span class="text-base">📝</span>
-        <h3 class="text-sm font-extrabold">Ghi chú phân loại 5 cụm địa điểm</h3>
-      </div>
-      <!-- Nút đóng khung Ghi chú -->
-      <button type="button" onclick="closeClusterNoteMiniPage()" class="text-xs font-bold bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-lg transition-colors">
-        ✕ Đóng
-      </button>
-    </div>
-
-    <!-- Phần nội dung: app-logic.js sẽ tự động đổ 5 cụm địa điểm vào thẻ div bên dưới -->
-    <div id="clusterNoteMiniContent" class="p-3.5 overflow-y-auto space-y-2.5 bg-hl-sand/40">
-      <!-- Nội dung tự động sinh từ hàm renderClusterNoteMiniContent() -->
-    </div>
-
-  </div>
-</div>
-  <!-- =========================================================================
-       MODAL XEM LỊCH CÁC THÁNG TRONG NĂM (GIỐNG GIAO DIỆN LỊCH 12 THÁNG)
-       - Chỉ dùng để tra cứu ngày/thứ trong năm, tuyệt đối không sửa ngày giờ thực tế
-       ========================================================================= -->
-  <div id="yearCalendarModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3">
-    <div class="bg-[#181818] text-white w-full max-w-2xl rounded-2xl border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-      
-      <!-- Thanh tiêu đề chọn Năm & Nút đóng -->
-      <div class="px-4 py-3 bg-[#222222] border-b border-white/10 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="changeCalendarViewYear(-1)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">◀ Năm trước</button>
-          <h3 id="yearCalendarTitle" class="text-base sm:text-lg font-extrabold tracking-wide text-amber-300 px-2">Năm 2026</h3>
-          <button type="button" onclick="changeCalendarViewYear(1)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold">Năm sau ▶</button>
-        </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="resetCalendarToTodayYear()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Hôm nay</button>
-          <button type="button" onclick="closeModal('yearCalendarModal')" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-hl-red text-white font-bold flex items-center justify-center">✕</button>
-        </div>
-      </div>
-
-      <!-- Chú thích nhỏ -->
-      <div class="px-4 py-1.5 bg-[#1f1f1f] border-b border-white/10 text-[11px] text-gray-300 flex items-center justify-between flex-wrap gap-2">
-        <span>📌 Chế độ xem tra cứu ngày/thứ (Ngày giờ thực tế trên Header luôn được giữ cố định)</span>
-        <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></i> Ngày hôm nay</span>
-      </div>
-
-      <!-- Lưới hiển thị 12 tháng trong năm (cuộn dọc mượt mà) -->
-      <div id="yearCalendarGrid" class="p-3 sm:p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-        <!-- JavaScript sẽ tự động vẽ 12 tháng vào đây -->
-      </div>
-    </div>
-  </div>
-  <script src="./app-logic.js"></script>
-  <!-- =========================================================================
-       [MỚI] TRANG MINI GIẢI THÍCH 5 CỤM ĐỊA ĐIỂM (MẶT TIỀN, KHU DÂN CƯ, STUDY/WORK, VĂN PHÒNG, TTTM)
-       - Không có lớp phủ tối/mờ nền (không dùng bg-black/60 hay backdrop-blur) -> nhìn rõ 100% thông tin bên ngoài
-       - Chiều cao "h-fit max-h-[80vh]" -> tự động co giãn vừa khít với lượng thông tin bên trong
-       ========================================================================= -->
-  <div
-    id="clusterNoteMiniPage"
-    role="dialog"
-    aria-label="Ghi chú phân loại quán"
-    class="hidden fixed bottom-20 right-3 left-3 sm:left-auto sm:w-96 z-40 bg-white rounded-2xl border-2 border-hl-brown/25 shadow-[0_10px_30px_rgba(45,30,23,0.22)] p-3.5 h-fit max-h-[78vh] overflow-y-auto"
-  >
-    <!-- Thanh tiêu đề & Nút tắt trang mini -->
-    <div class="flex items-center justify-between gap-2 pb-2 border-b border-hl-brown/15">
-      <div class="flex items-center gap-1.5">
-        <span class="text-sm">📝</span>
-        <h4 class="text-xs font-extrabold uppercase tracking-wide text-hl-brown">Ghi chú phân loại vị trí quán</h4>
-      </div>
-      <!-- Nút đóng [✕] -->
-      <button
-        type="button"
-        onclick="closeClusterNoteMiniPage()"
-        title="Tắt bảng ghi chú"
-        aria-label="Tắt bảng ghi chú"
-        class="px-2 py-0.5 rounded-lg bg-hl-sand hover:bg-hl-red hover:text-white text-hl-brown text-xs font-extrabold transition-colors"
-      >
-        ✕ Đóng
-      </button>
-    </div>
-
-    <!-- Nội dung 5 cụm (JavaScript sẽ tự đổ dữ liệu vào đây để dễ sửa/thêm sau này) -->
-    <div id="clusterNoteMiniContent" class="pt-2.5 space-y-2 text-xs text-hl-brown leading-relaxed"></div>
-  </div>
-  
-  <!-- TRANG NHẬT KÝ VẬN HÀNH & CHẨN ĐOÁN LỖI -->
-  <div id="opsLogPage" class="hidden fixed inset-0 z-[70] bg-hl-cream overflow-y-auto">
-    <div class="sticky top-0 bg-hl-red text-white px-4 py-3 flex items-center justify-between gap-2 shadow-md">
-      <button onclick="closeOpsLogPage()" class="text-sm font-bold bg-white/15 rounded-xl px-3 py-1.5">← Quay lại</button>
-      <h2 class="text-sm font-extrabold">📒 Nhật ký vận hành &amp; Debug</h2>
-      <span class="w-16"></span>
-    </div>
-    <div class="max-w-lg mx-auto p-3 space-y-2.5">
-      <div class="bg-white rounded-xl p-2.5 border border-hl-brown/15 space-y-1">
-        <p id="opsLogMeta" class="text-[11px] font-bold text-hl-brown break-all"></p>
-        <p class="text-[11px] text-hl-brown/75">Vòng đệm 300 dòng gần nhất + stack lỗi + snapshot trạng thái + kích thước màn hình. Lưu trên máy, không nằm trong file Backup. Rà nhanh nếu sau này có token/thông tin riêng tư trước khi gửi.</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button id="opsFilter_all" onclick="setOpsFilter('all')" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Tất cả</button>
-        <button id="opsFilter_err" onclick="setOpsFilter('err')" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Cảnh báo + Lỗi</button>
-        <button onclick="copyOpsLog(false)" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-red text-white shadow-xs">📋 Copy Full Log</button>
-        <button onclick="copyOpsLog(true)" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-brown text-white">⚠️ Copy Lỗi/Cảnh báo</button>
-        <button onclick="downloadOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">⬇ Tải .txt</button>
-        <button onclick="downloadOpsLogJson()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-300">⬇ Tải .json</button>
-        <button onclick="copyUiLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-600 text-white">🖥️ Copy Log Giao diện</button>
-        <button onclick="runUiAudit('thủ công'); renderOpsLog(); showToast('Đã kiểm tra giao diện — xem dòng UI-KIEM-TRA')" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200">🔎 Kiểm tra giao diện</button>
-        <button onclick="clearOpsLog()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200">🗑 Xóa</button>
-      </div>
-      <p id="opsLogCount" class="text-[11px] font-semibold text-hl-brown/70"></p>
-      <div id="opsLogList" class="font-mono text-[11px] leading-snug space-y-1.5 pb-12"></div>
-    </div>
-  </div>
+      // ---------- Nhật ký chung ----------
+      var LG = { app: 'all', err: false };
+      var NAMES = { all: 'Tất cả app', launcher: '🏠 Trang chủ' };
+      SA.APPS.forEach(function (a) { NAMES[a.id] = a.emoji + ' ' + a.name; });
+      var $ = function (id) { return document.getElementById(id); };
+      function renderLog() {
+        var all = SA.logRead(), cnt = { all: all.length };
+        all.forEach(function (x) { cnt[x.a] = (cnt[x.a] || 0) + 1; });
+        $('logCount').textContent = all.length + ' dòng';
+        $('logAppChips').innerHTML = Object.keys(NAMES).map(function (k) {
+          return '<button class="chip' + (LG.app === k ? ' on' : '') + '" data-app="' + k + '" type="button">' + SA.escapeHTML(NAMES[k]) + ' (' + (cnt[k] || 0) + ')</button>';
+        }).join('');
+        $('logLvAll').className = 'chip' + (LG.err ? '' : ' on'); $('logLvErr').className = 'chip' + (LG.err ? ' on' : '');
+        var rows = all.filter(function (x) { return (LG.app === 'all' || x.a === LG.app) && (!LG.err || x.l !== 'info'); }).reverse().slice(0, 300);
+        $('logList').innerHTML = rows.length ? rows.map(function (x) {
+          var d = new Date(x.t), p = function (n) { return String(n).padStart(2, '0'); };
+          return '<div class="logrow ' + SA.escapeHTML(x.l) + '"><small>' + p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) +
+            ' • ' + SA.escapeHTML(NAMES[x.a] || x.a) + ' • ' + SA.escapeHTML(String(x.l).toUpperCase()) + ' • ' + SA.escapeHTML(x.g) + '</small>' +
+            SA.escapeHTML(x.m) + (x.d ? '<small>' + SA.escapeHTML(x.d) + '</small>' : '') + '</div>';
+        }).join('') : '<p style="text-align:center;color:#7A5646;padding:30px 0">Chưa có dòng nhật ký nào.</p>';
+      }
+      $('btnLog').addEventListener('click', function () { $('logPage').classList.add('open'); renderLog(); });
+      $('logBack').addEventListener('click', function () { $('logPage').classList.remove('open'); });
+      $('logAppChips').addEventListener('click', function (e) { var b = e.target.closest('[data-app]'); if (b) { LG.app = b.dataset.app; renderLog(); } });
+      $('logLvAll').addEventListener('click', function () { LG.err = false; renderLog(); });
+      $('logLvErr').addEventListener('click', function () { LG.err = true; renderLog(); });
+      $('logCopy').addEventListener('click', function () {
+        var t = SA.logText(LG.app, LG.err) || '(trống)';
+        (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { SA.toast('✅ Đã copy nhật ký'); }, function () { SA.download('nhat-ky-goc-quen.txt', t, 'text/plain;charset=utf-8'); SA.toast('Không copy được, đã tải file .txt'); });
+      });
+      $('logDl').addEventListener('click', function () { SA.download('nhat-ky-goc-quen-' + LG.app + '.txt', SA.logText(LG.app, LG.err) || '(trống)', 'text/plain;charset=utf-8'); });
+      $('logClr').addEventListener('click', function () {
+        if (!confirm('Xóa nhật ký của: ' + NAMES[LG.app] + '?')) return;
+        SA.logClear(LG.app); renderLog();
+      });
+      $('logCount').textContent = SA.logRead().length + ' dòng';
+    })();
+  </script>
 </body>
-
 </html>

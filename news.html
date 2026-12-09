@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#25507A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>Báo chí tin tức</title>
+
+  <!-- Cùng bộ màu & phông chữ với Coffee Tracking để 3 app nhìn như một -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: { extend: {
+        fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+        colors: { hl: { red: '#B22830', brown: '#53382C', brownLight: '#7A5646', cream: '#FAF6F2', sand: '#F1E8DF', gold: '#D4A359' },
+                  app: { DEFAULT: '#25507A', dark: '#1B3C5D', soft: '#E6EEF6' } }
+      } }
+    }
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body { background-color: #FAF6F2; color: #2D1E17; font-family: 'Inter', sans-serif; overscroll-behavior-y: none; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    .chips { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+    .chips > * { flex-shrink: 0; white-space: nowrap; }
+    .field { width: 100%; background: #fff; border: 1px solid rgba(83,56,44,.2); border-radius: .75rem; padding: .6rem .75rem; font-size: .8rem; color: #2D1E17; }
+    .field:focus { outline: 2px solid #25507A; outline-offset: 0; border-color: transparent; }
+  </style>
+</head>
+<body class="antialiased selection:bg-app selection:text-white">
+
+  <!-- ==================== HEADER (xanh dương: màu riêng của app Báo chí) ==================== -->
+  <div class="sticky top-0 z-30 shadow-md">
+    <header class="bg-app text-white">
+      <div class="max-w-lg mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 shrink-0 text-lg">📰</div>
+          <div class="min-w-0">
+            <h1 class="text-base font-bold leading-tight tracking-tight truncate">Báo chí tin tức</h1>
+            <p id="newsHeaderStat" class="text-[11px] text-white/80 mt-0.5">Đang tải...</p>
+          </div>
+        </div>
+        <a href="./index.html" title="Về Trang chủ chọn app" aria-label="Về Trang chủ"
+           class="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-white bg-white/15 hover:bg-white/25 active:scale-95 transition-all border border-white/25 px-2.5 py-1.5 rounded-xl">
+          <span>🏠</span><span>Trang chủ</span>
+        </a>
+      </div>
+    </header>
+  </div>
+
+  <main class="max-w-lg mx-auto px-4 pt-3">
+
+    <!-- ==================== TAB 1: KHÁM PHÁ (danh sách báo) ==================== -->
+    <section id="tabExplore" class="space-y-3">
+      <input id="newsSearch" type="search" class="field" placeholder="🔍 Tìm tên báo hoặc địa chỉ..." autocomplete="off">
+      <div id="newsChips" class="chips" aria-label="Lọc theo chuyên mục"></div>
+      <div id="newsPagerTop"></div>
+      <div id="newsList" class="space-y-2.5"></div>
+      <div id="newsPagerBottom" class="pb-2"></div>
+    </section>
+
+    <!-- ==================== TAB 2: ĐỌC SAU (bài báo đã lưu) ==================== -->
+    <section id="tabLater" class="hidden space-y-3">
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">🔖 Lưu một bài để đọc sau</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Đang lướt Facebook/Zalo thấy bài hay: bấm Chia sẻ → Sao chép liên kết, rồi quay lại đây bấm "Dán".</p>
+        <div class="flex gap-2">
+          <input id="laterUrl" type="url" inputmode="url" class="field" placeholder="Dán link bài báo..." autocomplete="off">
+          <button id="laterPaste" type="button" class="shrink-0 text-xs font-bold px-3 rounded-xl bg-app-soft text-app border border-app/20">Dán</button>
+        </div>
+        <input id="laterTitle" type="text" class="field" placeholder="Tiêu đề (không bắt buộc)" autocomplete="off" maxlength="160">
+        <div class="flex gap-2">
+          <input id="laterCat" type="text" list="newsCatList" class="field" placeholder="Chuyên mục (Thời sự, Công nghệ...)" autocomplete="off" maxlength="30">
+          <button id="laterSave" type="button" class="shrink-0 text-xs font-extrabold px-4 rounded-xl bg-app text-white active:scale-95">Lưu</button>
+        </div>
+        <datalist id="newsCatList"></datalist>
+      </div>
+      <label class="flex items-center gap-2 text-xs font-semibold text-hl-brown px-1">
+        <input id="laterHideRead" type="checkbox" class="rounded"> Ẩn bài đã đọc
+      </label>
+      <div id="laterList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 3: CÀI ĐẶT ==================== -->
+    <section id="tabSettings" class="hidden space-y-4 pb-4">
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">➕ Thêm trang báo</h2>
+        <input id="srcName" type="text" class="field" placeholder="Tên báo (vd: Tuổi Trẻ Cười)" maxlength="60" autocomplete="off">
+        <input id="srcUrl" type="url" inputmode="url" class="field" placeholder="Link trang chủ (vd: tuoitre.vn)" autocomplete="off">
+        <div class="flex gap-2">
+          <input id="srcCat" type="text" list="newsCatList" class="field" placeholder="Chuyên mục" maxlength="30" autocomplete="off">
+          <button id="srcAdd" type="button" class="shrink-0 text-xs font-extrabold px-4 rounded-xl bg-app text-white active:scale-95">Thêm</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">🗂️ Chuyên mục</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Tạo chuyên mục mới rồi chuyển báo vào ở danh sách bên dưới. Xóa chuyên mục thì các báo bên trong chuyển sang "Khác" (báo không bị xóa).</p>
+        <div class="flex gap-2">
+          <input id="catNew" type="text" class="field" placeholder="Tên chuyên mục mới" maxlength="30" autocomplete="off">
+          <button id="catAdd" type="button" class="shrink-0 text-xs font-extrabold px-4 rounded-xl bg-app text-white active:scale-95">Tạo</button>
+        </div>
+        <div id="catManage" class="divide-y divide-hl-brown/10"></div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">📋 Danh sách báo</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Chọn chuyên mục cho từng báo, hoặc bấm Xóa để bỏ báo không cần. Báo mặc định đã xóa có thể khôi phục.</p>
+        <div id="srcManage" class="divide-y divide-hl-brown/10"></div>
+        <button id="srcRestore" type="button" class="hidden text-xs font-bold px-3 py-2 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15"></button>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">🧾 Xuất file dữ liệu cứng (GitHub)</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Gộp toàn bộ đầu báo hiện hành thành tệp <code>data-news.js</code> để tải chép đè lên GitHub, giúp giải phóng bộ nhớ LocalStorage.</p>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnExportDataNewsJs" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-app text-white active:scale-95">🧾 Xuất data-news.js</button>
+          <button id="btnResetTempNews" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 active:scale-95">🔄 Dọn bộ nhớ tạm &amp; Nhận dữ liệu mới từ GitHub</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-1.5">
+        <h2 class="text-sm font-extrabold text-hl-brown">💾 Sao lưu</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Sao lưu chung cả 3 app nằm ở Trang chủ.</p>
+        <a href="./index.html" class="inline-block text-xs font-bold px-3 py-2 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">🏠 Mở Trang chủ</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== THANH ĐIỀU HƯỚNG DƯỚI ==================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-hl-brown/10 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] safe-bottom">
+    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <button type="button" data-tab="explore" class="navbtn flex flex-col items-center justify-center gap-0.5 text-app font-bold transition-colors">
+        <span class="text-lg leading-none">🧭</span><span class="text-[11px]">Khám phá</span>
+      </button>
+      <button type="button" data-tab="later" class="navbtn relative flex flex-col items-center justify-center gap-0.5 text-hl-brown/55 font-medium transition-colors">
+        <span class="text-lg leading-none">🔖</span><span class="text-[11px]">Đọc sau</span>
+        <span id="laterBadge" class="hidden absolute top-1.5 left-1/2 ml-2 min-w-[16px] h-4 px-1 rounded-full bg-hl-red text-white text-[10px] font-bold leading-4 text-center"></span>
+      </button>
+      <button type="button" data-tab="settings" class="navbtn flex flex-col items-center justify-center gap-0.5 text-hl-brown/55 font-medium transition-colors">
+        <span class="text-lg leading-none">⚙️</span><span class="text-[11px]">Cài đặt</span>
+      </button>
+    </div>
+  </nav>
+
+
+  <!-- ==================== MODAL CẢNH BÁO DỌN BỘ NHỚ TẠM ==================== -->
+  <div id="resetTempModal" role="alertdialog" aria-modal="true" aria-labelledby="resetTempTitle"
+       class="hidden fixed inset-0 z-[1100] bg-black/65 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl border-2 border-red-500 relative">
+      <button id="btnResetTempCloseX" type="button" aria-label="Đóng"
+              class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-sm flex items-center justify-center">✕</button>
+      <div class="flex items-start gap-3 pr-7">
+        <div class="w-11 h-11 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center text-2xl shrink-0">🚨</div>
+        <div>
+          <h3 id="resetTempTitle" class="text-base font-extrabold text-red-700 leading-snug">CẢNH BÁO NGHIÊM TRỌNG</h3>
+          <p class="text-xs font-semibold text-hl-brown leading-relaxed mt-1.5">
+            Bạn có chắc muốn xóa dữ liệu tạm không. nếu xóa data của Đồ ăn ngon, Báo mới sẽ mất, hãy backup xuất data trước khi bấm vào !
+          </p>
+        </div>
+      </div>
+      <div class="mt-3 bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-950 leading-snug">
+        Thao tác này chỉ xóa nguồn báo thêm tạm, danh sách ẩn báo mặc định và phân nhóm chuyên mục tạm để nhận dữ liệu mới từ <code>data-news.js</code> (giữ nguyên danh sách <strong>Bài đọc sau</strong> và <strong>Báo yêu thích</strong> của bạn).
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button id="btnResetTempCancel" type="button" class="text-xs font-extrabold py-3 px-3 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/20 active:scale-95">Cancel</button>
+        <button id="btnResetTempConfirm" type="button" class="text-xs font-extrabold py-3 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white active:scale-95">Xác nhận xóa &amp; Tải mới</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thứ tự nạp: cầu nối chung -> dữ liệu chung -> logic riêng của app Báo chí. KHÔNG nạp coffee.js / food.js. -->
+  <script src="./shared-core.js"></script>
+  <script src="./data-news.js"></script>
+  <script src="./news.js"></script>
+</body>
+</html>
