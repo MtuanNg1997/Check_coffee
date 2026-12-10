@@ -469,18 +469,21 @@
   // ---------- 10. DỌN TẤT CẢ BỘ NHỚ TẠM CỦA CẢ 3 APP (Clear All LocalStorage của Góc Quen) ----------
   // Xóa MỌI key của 3 app (ct_*, hl_tracker_*, sa_*), kể cả nhật ký. KHÔNG dùng localStorage.clear() vì cùng tên miền
   // github.io có thể còn web khác của bạn. Trả về số key đã xóa. Sau đó nên tải lại trang để nhận dữ liệu gốc mới từ GitHub.
-  function clearAllAppData() {
+  // keepCoffeeJournal (mặc định true): GIỮ LẠI Nhật ký Coffee (hl_tracker_journal_v1) và ô lưu trữ đáo hạn (hl_tracker_archive_30d_v1).
+  const KEEP_JOURNAL_KEYS = ['hl_tracker_journal_v1', 'hl_tracker_archive_30d_v1'];
+  function clearAllAppData(keepCoffeeJournal) {
+    const keep = keepCoffeeJournal !== false;
     let n = 0;
     try {
       const keys = [];
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i);
-        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_'))) keys.push(k);
+        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_')) && !(keep && KEEP_JOURNAL_KEYS.includes(k))) keys.push(k);
       }
       keys.forEach(k => { try { window.localStorage.removeItem(k); n++; } catch (e) {} });
     } catch (e) {}
     exitSkipUntil = Date.now() + 5000;   // tải lại trang không bị hỏi "rời trang?"
-    log('warn', 'RESET-ALL', 'Dọn TẤT CẢ bộ nhớ tạm của 3 app & nhận dữ liệu mới từ GitHub', 'so key da xoa=' + n);
+    log('warn', 'RESET-ALL', 'Dọn TẤT CẢ bộ nhớ tạm của 3 app & nhận dữ liệu mới từ GitHub', 'so key da xoa=' + n + (keep ? ' (giu nhat ky coffee)' : ' (xoa ca nhat ky coffee)'));
     return n;
   }
 

@@ -118,6 +118,8 @@
     .ra-note { margin-top: 12px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 12px; padding: 10px; font-size: 11px; color: #78350f; line-height: 1.45; }
     .ra-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
     .ra-actions .btn { padding: 13px 10px; border-radius: 12px; }
+    .ra-keep { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 12px; font-weight: 700; color: var(--brown); line-height: 1.4; cursor: pointer; }
+    .ra-keep input { margin-top: 2px; width: 16px; height: 16px; flex: none; accent-color: #53382C; }
     .btn.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
     footer { text-align: center; font-size: 11px; color: rgba(83,56,44,.55); margin-top: 18px; }
   </style>
@@ -201,6 +203,7 @@
         </div>
       </div>
       <div class="ra-note">Thao tác này xóa TOÀN BỘ bộ nhớ tạm (LocalStorage) của Coffee Tracking, Báo chí tin tức và Đồ ăn ngon: quán/ghim/báo thêm tạm, nhật ký, bài đọc sau, báo yêu thích, ghi chú... rồi tải lại dữ liệu gốc từ <code>data.js</code> / <code>data-news.js</code> / <code>data-food.js</code> trên GitHub. Không thể hoàn tác (trừ khi bạn đã có file sao lưu).</div>
+ <label class="ra-keep"><input type="checkbox" id="resetAllKeepJournal" checked><span>📝 Giữ lại Nhật ký Coffee (và ô lưu trữ đáo hạn) — khuyên dùng. Bỏ tick nếu muốn xóa sạch cả nhật ký.</span></label>
       <div class="ra-actions">
         <button class="btn" id="resetAllCancel" type="button">Cancel</button>
         <button class="btn danger" id="resetAllConfirm" type="button">Xác nhận xóa &amp; Tải mới</button>
@@ -313,7 +316,7 @@
       document.getElementById('resetAllCancel').addEventListener('click', closeResetAll);
       raModal.addEventListener('click', function (e) { if (e.target === raModal) closeResetAll(); });
       document.getElementById('resetAllConfirm').addEventListener('click', function () {
-        var n = SA.clearAllAppData();
+        var n = SA.clearAllAppData(document.getElementById('resetAllKeepJournal').checked);
         closeResetAll();
         SA.toast('🔄 Đã dọn toàn bộ bộ nhớ tạm (' + n + ' mục)! Đang tải lại dữ liệu mới từ GitHub...');
         setTimeout(function () { window.location.reload(); }, 450);
