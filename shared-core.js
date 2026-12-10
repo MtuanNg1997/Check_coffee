@@ -14,6 +14,7 @@
 (() => {
   'use strict';
 
+  const BUILD = '10/12/2026-c';   // Mã phiên bản: hiện ở chân Trang chủ để bạn biết điện thoại đã nạp đúng file mới chưa
   const SUITE_NAME = 'Góc Quen';   // Tên hiển thị trên Trang chủ (sửa tuỳ ý)
   const HOME_FILE = 'index.html';            // Trang chủ (launcher)
 
@@ -467,10 +468,13 @@
   }
 
   // ---------- 10. DỌN TẤT CẢ BỘ NHỚ TẠM CỦA CẢ 3 APP (Clear All LocalStorage của Góc Quen) ----------
-  // Xóa MỌI key của 3 app (ct_*, hl_tracker_*, sa_*), kể cả nhật ký. KHÔNG dùng localStorage.clear() vì cùng tên miền
+  // Xóa MỌI key dữ liệu của 3 app (ct_*, hl_tracker_*, sa_*), trừ khóa hệ thống (log, mã thiết bị). KHÔNG dùng localStorage.clear() vì cùng tên miền
   // github.io có thể còn web khác của bạn. Trả về số key đã xóa. Sau đó nên tải lại trang để nhận dữ liệu gốc mới từ GitHub.
   // keepCoffeeJournal (mặc định true): GIỮ LẠI Nhật ký Coffee (hl_tracker_journal_v1) và ô lưu trữ đáo hạn (hl_tracker_archive_30d_v1).
   const KEEP_JOURNAL_KEYS = ['hl_tracker_journal_v1', 'hl_tracker_archive_30d_v1'];
+  // Khóa HỆ THỐNG: KHÔNG BAO GIỜ bị xóa khi dọn (nhật ký chung sa_log_v1, nhật ký riêng của Coffee ct_ops_log_v1, mã thiết bị).
+  // Nhật ký là vòng đệm tối đa 500 dòng nên không thể phình to; muốn xóa thì dùng nút "🗑 Xóa" trong trang Nhật ký.
+  const KEEP_SYSTEM_KEYS = ['sa_log_v1', 'ct_ops_log_v1', 'ct_device_id_v2'];
   function clearAllAppData(keepCoffeeJournal) {
     const keep = keepCoffeeJournal !== false;
     let n = 0;
@@ -478,7 +482,7 @@
       const keys = [];
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i);
-        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_')) && !(keep && KEEP_JOURNAL_KEYS.includes(k))) keys.push(k);
+        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_')) && !KEEP_SYSTEM_KEYS.includes(k) && !(keep && KEEP_JOURNAL_KEYS.includes(k))) keys.push(k);
       }
       keys.forEach(k => { try { window.localStorage.removeItem(k); n++; } catch (e) {} });
     } catch (e) {}
@@ -488,7 +492,7 @@
   }
 
   window.SuperApp = Object.freeze({
-    SUITE_NAME, HOME_FILE, APPS,
+    SUITE_NAME, HOME_FILE, APPS, BUILD,
     getApp, enter, lastApp, goHome,
     store, exportAll, importAll,
     escapeHTML, safeUrl, toast, download,
