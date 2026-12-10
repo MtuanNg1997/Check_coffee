@@ -334,23 +334,35 @@
     };
   }
 
-  // ---------- 9. NHẮC BACKUP KHI TẮT / RỜI APP (Báo chí, Đồ ăn ngon) ----------
-  // Khi bạn chuyển sang app khác / tắt màn hình / thoát app mà có dữ liệu do bạn tạo và chưa sao lưu gần đây,
-  // một bảng "QUAN TRỌNG" hiện ra với 2 nút: "Về Trang chủ để Sao lưu" và "OK, tôi đã backup rồi".
+  // ---------- 9. NHẮC BACKUP KHI TẮT / RỜI APP (Trang chủ, Báo chí, Đồ ăn ngon) ----------
+  // Khi bạn bấm dấu X đóng trang / chuyển sang app khác / tắt màn hình / thoát app mà có dữ liệu do bạn tạo,
+  // một bảng "QUAN TRỌNG" hiện ra (và trình duyệt hỏi "rời trang?") để nhắc bạn backup.
+  // - Báo chí / Đồ ăn: 2 nút "Về Trang chủ để Sao lưu" và "OK, tôi đã backup rồi".
+  // - Trang chủ (launcher): đếm dữ liệu của CẢ 3 app; 2 nút "Xuất sao lưu cả 3 app ngay" và "OK, tôi đã backup rồi".
   // - Coffee Tracking có bảng nhắc riêng trong coffee.html/coffee.js (đã thêm 2 nút tương tự), nên enter('coffee') không cài bảng này.
   // - Dùng chung công tắc "Nhắc backup khi tắt/rời trang" của Coffee (key ct_exit_backup_reminder_v1); mặc định bật.
-  // - Bấm OK hoặc xuất sao lưu ở Trang chủ => 30 phút không nhắc lại. Nhắc tối đa 1 lần / 5 phút.
+  // - ĐÃ BỎ luật cũ "bấm OK / xuất sao lưu => 30 phút không nhắc lại; tối đa 1 lần / 5 phút": giờ cứ đóng trang là nhắc.
   const EXIT_DATA_KEYS = {
     news: ['customSources', 'hiddenDefaults', 'favs', 'later', 'catsCustom', 'catsOver', 'catsDeleted'],
     food: ['customPins', 'hiddenDefaults', 'provsCustom', 'provsOver', 'provsDeleted']
   };
-  // const EXIT_QUIET_MS = 30 * 60 * 1000, EXIT_THROTTLE_MS = 5 * 60 * 1000;
-  const EXIT_QUIET_MS = 30 * 60 * 1000, EXIT_THROTTLE_MS = 5 * 60 * 1000;
+  // Các key dữ liệu do người dùng tạo của Coffee (giống hàm hasAnyUserData() trong coffee.js) - dùng để Trang chủ đếm dữ liệu Coffee.
+  const COFFEE_EXIT_KEYS = ['hl_tracker_journal_v1', 'hl_tracker_archive_30d_v1', 'hl_tracker_custom_stores_v1', 'hl_tracker_sockets_v1',
+    'hl_tracker_store_names_v1', 'ct_store_sizes_v1', 'ct_store_areas_v1', 'ct_store_addresses_v1', 'ct_custom_groups_v1', 'ct_pinned_stores_v1'];
   let exitSkipUntil = 0, exitAppId = '', exitInstalled = false;
 
   function markBackedUp() { launcherStore.set('lastBackupAt', Date.now()); }
 
   function exitDataCount(appId) {
+    if (appId === 'launcher') {   // Trang chủ: cộng dữ liệu của cả 3 app
+      const coffeeN = COFFEE_EXIT_KEYS.reduce((n, k) => {
+        try {
+          const v = JSON.parse(window.localStorage.getItem(k));
+          return n + (Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0));
+        } catch (e) { return n; }
+      }, 0);
+      return coffeeN + exitDataCount('news') + exitDataCount('food');
+    }
     const db = store(appId);
     return (EXIT_DATA_KEYS[appId] || []).reduce((n, k) => {
       const v = db.get(k, null);
@@ -360,13 +372,32 @@
   function exitReminderEnabled() {
     try { const v = JSON.parse(window.localStorage.getItem('ct_exit_backup_reminder_v1')); return typeof v === 'boolean' ? v : true; } catch (e) { return true; }
   }
-  function needBackupNow(appId, withThrottle) {
-    if (!exitReminderEnabled() || exitDataCount(appId) <= 0) return false;
-    const now = Date.now();
-    const last = launcherStore.get('lastBackupAt', 0) || 0;
-    if (now - last < EXIT_QUIET_MS) return false;
-    if (withThrottle && now - (launcherStore.get('exitPromptAt', 0) || 0) < EXIT_THROTTLE_MS) return false;
-    return true;
+  // Không còn "30 phút không nhắc lại" và "tối đa 1 lần / 5 phút".
+  // Báo chí / Đồ ăn: LUÔN nhắc khi công tắc đang bật (kể cả khi chưa có dữ liệu riêng, vì có thể bạn vừa sửa mà chưa lưu ra file).
+  // Trang chủ: chỉ nhắc khi cả 3 app có dữ liệu.
+  function needBackupNow(appId) {
+    if (!exitReminderEnabled()) return false;
+    return appId === 'launcher' ? exitDataCount(appId) > 0 : true;
+  }
+
+  // Thanh nhắc cố định dưới tiêu đề (chỉ Báo chí & Đồ ăn). Bấm bất kỳ nút nào trong thanh là một cú bấm THẬT của bạn,
+  // nên Chrome mới cho phép hiện hộp hỏi "Rời trang?" khi bạn bấm dấu X (Chrome bỏ qua hộp này nếu bạn chưa tương tác với trang).
+  function showBackupBar() {
+    if (document.getElementById('saBackupBar') || !exitReminderEnabled()) return;
+    const bar = document.createElement('div');
+    bar.id = 'saBackupBar';
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;background:#fef3c7;color:#78350f;' +
+      'border-bottom:1px solid #fcd34d;padding:6px 12px;font:700 11px/1.35 Inter,system-ui,sans-serif';
+    const btn = 'font:inherit;font-weight:800;padding:5px 10px;border-radius:9999px;cursor:pointer;';
+    bar.innerHTML = '<span>💾 Nhớ xuất sao lưu trước khi tắt app:</span>' +
+      '<button type="button" id="saBarExport" style="' + btn + 'border:0;background:#53382C;color:#fff">⬇ Xuất ngay</button>' +
+      '<button type="button" id="saBarOk" style="' + btn + 'border:1px solid rgba(120,53,15,.35);background:#fff;color:#78350f">Đã hiểu ✕</button>';
+    const host = document.querySelector('body > div.sticky') || document.querySelector('body > header');
+    if (host) host.appendChild(bar);
+    else { const m = document.querySelector('main'); if (m) m.insertBefore(bar, m.firstChild); else document.body.insertBefore(bar, document.body.firstChild); }
+    bar.querySelector('#saBarExport').addEventListener('click', () => { exportAll(); });
+    bar.querySelector('#saBarOk').addEventListener('click', () => { bar.remove(); log('info', 'BACKUP', 'Bấm "Đã hiểu" ở thanh nhắc backup', curApp); });
   }
   // Về Trang chủ và tự cuộn tới khung "Sao lưu" (không bị hỏi "rời trang?" thêm lần nữa)
   function goHomeToBackup() {
@@ -393,37 +424,64 @@
           '<button type="button" id="saExitHome" style="font:inherit;font-size:13px;font-weight:800;padding:14px;border-radius:16px;border:0;background:#53382C;color:#fff;cursor:pointer">🏠 Về Trang chủ để Sao lưu</button>' +
           '<button type="button" id="saExitOk" style="font:inherit;font-size:13px;font-weight:800;padding:14px;border-radius:16px;border:1px solid rgba(83,56,44,.25);background:#F1E8DF;color:#53382C;cursor:pointer">✅ OK, tôi đã backup rồi</button>' +
         '</div>' +
-        '<div style="font-size:11px;color:rgba(83,56,44,.6);margin-top:10px;line-height:1.4">Dữ liệu chỉ nằm trên trình duyệt của máy này. Ở Trang chủ, bấm "⬇ Xuất sao lưu" để lưu file .json.</div>' +
+        '<div id="saExitHint" style="font-size:11px;color:rgba(83,56,44,.6);margin-top:10px;line-height:1.4">Dữ liệu chỉ nằm trên trình duyệt của máy này. Ở Trang chủ, bấm "⬇ Xuất sao lưu" để lưu file .json.</div>' +
       '</div>';
     document.body.appendChild(el);
-    el.querySelector('#saExitHome').addEventListener('click', () => { hideExitModal(); goHomeToBackup(); });
-    el.querySelector('#saExitOk').addEventListener('click', () => { markBackedUp(); hideExitModal(); log('info', 'BACKUP', 'Bấm OK đã backup', curApp); toast('✅ Ghi nhận — sẽ nhắc lại sau 30 phút'); });
+    el.querySelector('#saExitHome').addEventListener('click', () => {
+      hideExitModal();
+      if (curApp === 'launcher') exportAll(); else goHomeToBackup();   // Trang chủ: xuất sao lưu ngay; app khác: nhảy về Trang chủ
+    });
+    el.querySelector('#saExitOk').addEventListener('click', () => { markBackedUp(); hideExitModal(); log('info', 'BACKUP', 'Bấm OK đã backup', curApp); toast('✅ Ghi nhận — đã đóng nhắc nhở'); });
     return el;
   }
   function hideExitModal() { const el = document.getElementById('saExitModal'); if (el) el.style.display = 'none'; }
   function showExitModal(appId, reason) {
     const el = buildExitModal();
-    const appName = (getApp(appId) || {}).name || appId;
+    const isHome = appId === 'launcher';
+    const appName = isHome ? SUITE_NAME : ((getApp(appId) || {}).name || appId);
     const n = exitDataCount(appId);
-    el.querySelector('#saExitSummary').textContent = 'Bạn đang rời hoặc chuyển sang nền ' + appName + '. Có ' + n + ' mục dữ liệu do bạn tạo/sửa trên máy này. Nếu chưa sao lưu, dữ liệu có thể mất khi xóa dữ liệu trình duyệt hoặc đổi máy.';
+    el.querySelector('#saExitSummary').textContent = (isHome ? 'Bạn đang đóng hoặc chuyển sang nền trang ' : 'Bạn đang rời hoặc chuyển sang nền ') + appName +
+      (n > 0 ? '. Có ' + n + ' mục dữ liệu do bạn tạo/sửa trên máy này' + (isHome ? ' (cả 3 app)' : '') : '. Hãy chắc chắn bạn đã sao lưu dữ liệu') + '. Nếu chưa sao lưu, dữ liệu có thể mất khi xóa dữ liệu trình duyệt hoặc đổi máy.';
+    el.querySelector('#saExitHome').textContent = isHome ? '⬇ Xuất sao lưu cả 3 app ngay' : '🏠 Về Trang chủ để Sao lưu';
+    el.querySelector('#saExitHint').textContent = isHome
+      ? 'Dữ liệu chỉ nằm trên trình duyệt của máy này. Bấm "Xuất sao lưu" để lưu file .json trước khi đóng trang.'
+      : 'Dữ liệu chỉ nằm trên trình duyệt của máy này. Ở Trang chủ, bấm "⬇ Xuất sao lưu" để lưu file .json.';
     el.style.display = 'flex';
-    launcherStore.set('exitPromptAt', Date.now());
     log('warn', 'BACKUP', 'Hiện nhắc backup trước khi tắt', 'ly do=' + reason + ' so muc=' + n);
   }
   function setupExitReminder(appId) {
-    if (exitInstalled || !EXIT_DATA_KEYS[appId]) return;   // launcher & coffee: không cài (coffee có bảng nhắc riêng)
+    if (exitInstalled || !(EXIT_DATA_KEYS[appId] || appId === 'launcher')) return;   // coffee: không cài (coffee có bảng nhắc riêng)
     exitInstalled = true; exitAppId = appId;
+    if (appId !== 'launcher') showBackupBar();   // thanh nhắc chỉ ở Báo chí & Đồ ăn
     document.addEventListener('click', (e) => {            // bấm link nội bộ (về Trang chủ, sang app khác) không bị hỏi "rời trang?"
       const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
       if (a && a.origin === window.location.origin) exitSkipUntil = Date.now() + 5000;
     }, true);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && Date.now() > exitSkipUntil && needBackupNow(appId, true)) showExitModal(appId, 'an app');
+      if (document.visibilityState === 'hidden' && Date.now() > exitSkipUntil && needBackupNow(appId)) showExitModal(appId, 'an app');
     });
     window.addEventListener('beforeunload', (e) => {
-      if (Date.now() < exitSkipUntil || !needBackupNow(appId, false)) return;
+      if (Date.now() < exitSkipUntil || !needBackupNow(appId)) return;
       e.preventDefault(); e.returnValue = 'Bạn đã backup dữ liệu chưa?';
     });
+  }
+
+  // ---------- 10. DỌN TẤT CẢ BỘ NHỚ TẠM CỦA CẢ 3 APP (Clear All LocalStorage của Góc Quen) ----------
+  // Xóa MỌI key của 3 app (ct_*, hl_tracker_*, sa_*), kể cả nhật ký. KHÔNG dùng localStorage.clear() vì cùng tên miền
+  // github.io có thể còn web khác của bạn. Trả về số key đã xóa. Sau đó nên tải lại trang để nhận dữ liệu gốc mới từ GitHub.
+  function clearAllAppData() {
+    let n = 0;
+    try {
+      const keys = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_'))) keys.push(k);
+      }
+      keys.forEach(k => { try { window.localStorage.removeItem(k); n++; } catch (e) {} });
+    } catch (e) {}
+    exitSkipUntil = Date.now() + 5000;   // tải lại trang không bị hỏi "rời trang?"
+    log('warn', 'RESET-ALL', 'Dọn TẤT CẢ bộ nhớ tạm của 3 app & nhận dữ liệu mới từ GitHub', 'so key da xoa=' + n);
+    return n;
   }
 
   window.SuperApp = Object.freeze({
@@ -434,6 +492,6 @@
     parseLatLngFromText, isShortMapsLink,
     log, logRead, logClear, logText, taxonomy, pagerHtml,
     getStorageStats,
-    markBackedUp, goHomeToBackup
+    markBackedUp, goHomeToBackup, clearAllAppData
   });
 })();

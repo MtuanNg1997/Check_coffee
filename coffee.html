@@ -691,6 +691,10 @@
             <span>🧾 Xuất data.js (toàn bộ quán)</span>
           </button>
           <p id="dataJsStatusText" class="text-[11px] text-hl-brown/70 leading-snug">Đang đếm quán...</p>
+          <!-- Dọn bộ nhớ tạm & nhận dữ liệu mới từ GitHub (giống hệt nút của Đồ ăn ngon / Báo chí) -->
+          <button type="button" id="btnCoffeeResetTemp" onclick="openCoffeeResetTempModal()" class="w-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform" title="Xóa dữ liệu tạm trên trình duyệt để tải lại dữ liệu gốc mới nhất từ data.js trên GitHub">
+            <span>🔄 Dọn bộ nhớ tạm &amp; Nhận dữ liệu mới từ GitHub</span>
+          </button>
         </div>
       </div>
 
@@ -735,6 +739,31 @@
       </button>
     </div>
   </nav>
+
+  <!-- MODAL CẢNH BÁO DỌN BỘ NHỚ TẠM (COFFEE) -->
+  <div id="coffeeResetTempModal" role="alertdialog" aria-modal="true" aria-labelledby="coffeeResetTempTitle"
+       class="hidden fixed inset-0 z-[1100] bg-black/65 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl border-2 border-red-500 relative">
+      <button type="button" onclick="closeCoffeeResetTempModal()" aria-label="Đóng"
+              class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-sm flex items-center justify-center">✕</button>
+      <div class="flex items-start gap-3 pr-7">
+        <div class="w-11 h-11 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center text-2xl shrink-0">🚨</div>
+        <div>
+          <h3 id="coffeeResetTempTitle" class="text-base font-extrabold text-red-700 leading-snug">CẢNH BÁO NGHIÊM TRỌNG</h3>
+          <p class="text-xs font-semibold text-hl-brown leading-relaxed mt-1.5">
+            Bạn có chắc muốn xóa dữ liệu tạm không. nếu xóa data của Coffee Tracking, quán thêm mới và các chỉnh sửa sẽ mất, hãy backup xuất data trước khi bấm vào !
+          </p>
+        </div>
+      </div>
+      <div class="mt-3 bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-950 leading-snug">
+        Thao tác này sẽ xóa quán tự thêm tạm, danh sách quán mặc định đã ẩn/xóa, các chỉnh sửa tên/địa chỉ/tọa độ/quy mô/ổ cắm/khu vực và nhóm tùy chỉnh trên trình duyệt để tải lại dữ liệu gốc mới nhất từ <code>data.js</code> trên GitHub (giữ nguyên <strong>Nhật ký</strong>, ô lưu trữ đáo hạn và các quán/thương hiệu bạn đã ghim).
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button type="button" onclick="closeCoffeeResetTempModal()" class="text-xs font-extrabold py-3 px-3 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/20 active:scale-95">Cancel</button>
+        <button type="button" onclick="confirmCoffeeResetTemp()" class="text-xs font-extrabold py-3 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white active:scale-95">Xác nhận xóa &amp; Tải mới</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL NHẮC BACKUP TRƯỚC KHI TẮT / RỜI APP -->
   <div id="exitBackupModal" class="hidden fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-3">

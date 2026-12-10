@@ -105,6 +105,20 @@
     /* Khi được chuyển về từ lời nhắc backup (#backup): nháy khung Sao lưu cho dễ thấy */
     @keyframes flashBk { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,.55); } }
     .panel.flash-backup { border-color: #f59e0b; animation: flashBk 1s ease-in-out 4; }
+    /* Nút + hộp cảnh báo "Dọn TẤT CẢ bộ nhớ tạm" */
+    .btn.warn { background: #fef3c7; color: #78350f; border-color: #fcd34d; }
+    #resetAllModal { position: fixed; inset: 0; z-index: 1100; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; padding: 16px; }
+    #resetAllModal.open { display: flex; }
+    .ra-card { position: relative; background: #fff; width: 100%; max-width: 28rem; border-radius: 24px; padding: 20px; border: 2px solid #ef4444; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+    .ra-x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--sand); color: var(--brown); font-weight: 800; font-size: 14px; cursor: pointer; }
+    .ra-head { display: flex; gap: 12px; align-items: flex-start; padding-right: 28px; }
+    .ra-ico { flex: none; width: 44px; height: 44px; border-radius: 16px; background: #fee2e2; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+    .ra-title { margin: 0; font-size: 16px; font-weight: 800; color: #b91c1c; line-height: 1.25; }
+    .ra-text { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--brown); line-height: 1.55; }
+    .ra-note { margin-top: 12px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 12px; padding: 10px; font-size: 11px; color: #78350f; line-height: 1.45; }
+    .ra-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .ra-actions .btn { padding: 13px 10px; border-radius: 12px; }
+    .btn.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
     footer { text-align: center; font-size: 11px; color: rgba(83,56,44,.55); margin-top: 18px; }
   </style>
 </head>
@@ -158,6 +172,14 @@
       <div id="restoreMsg" role="status"></div>
     </section>
 
+    <section class="panel" id="resetAllPanel" aria-labelledby="raTitle">
+      <h2 id="raTitle">🧹 Dọn bộ nhớ tạm cả 3 app</h2>
+      <p>Xóa sạch toàn bộ bộ nhớ tạm (LocalStorage) của <b>Coffee Tracking, Báo chí và Đồ ăn ngon</b> để tải lại dữ liệu gốc mới nhất từ GitHub. Hãy xuất sao lưu / xuất file dữ liệu của từng app trước khi bấm.</p>
+      <div class="btn-row">
+        <button class="btn warn" id="btnResetAll" type="button">🔄 Dọn Tất cả bộ nhớ tạm &amp; Nhận dữ liệu mới từ GitHub</button>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="lgTitle">
       <h2 id="lgTitle">📒 Nhật ký vận hành chung</h2>
       <p>Ghi lại việc từng app đang làm và các lỗi xảy ra. Mỗi dòng gắn nhãn app (☕ Coffee, 📰 Báo chí, 🍜 Đồ ăn) nên lọc riêng được. Khi có lỗi: mở nhật ký, lọc app bị lỗi, bấm Copy rồi gửi cho người sửa.</p>
@@ -166,6 +188,25 @@
 
     <footer>Dữ liệu lưu trên trình duyệt này • mỗi app chỉ được tải khi bạn mở nó</footer>
   </main>
+
+  <!-- HỘP CẢNH BÁO DỌN TẤT CẢ BỘ NHỚ TẠM (3 APP) -->
+  <div id="resetAllModal" role="alertdialog" aria-modal="true" aria-labelledby="raModalTitle">
+    <div class="ra-card">
+      <button class="ra-x" id="resetAllX" type="button" aria-label="Đóng">✕</button>
+      <div class="ra-head">
+        <div class="ra-ico" aria-hidden="true">🚨</div>
+        <div>
+          <h3 class="ra-title" id="raModalTitle">CẢNH BÁO NGHIÊM TRỌNG</h3>
+          <p class="ra-text">Bạn có chắc muốn dọn dẹp bộ nhớ của Toàn bộ 3 App không, nguy cơ mất hết dữ liệu, hãy backup xuất Data của từng App gửi Github trước khi thật sự nhấn vào !</p>
+        </div>
+      </div>
+      <div class="ra-note">Thao tác này xóa TOÀN BỘ bộ nhớ tạm (LocalStorage) của Coffee Tracking, Báo chí tin tức và Đồ ăn ngon: quán/ghim/báo thêm tạm, nhật ký, bài đọc sau, báo yêu thích, ghi chú... rồi tải lại dữ liệu gốc từ <code>data.js</code> / <code>data-news.js</code> / <code>data-food.js</code> trên GitHub. Không thể hoàn tác (trừ khi bạn đã có file sao lưu).</div>
+      <div class="ra-actions">
+        <button class="btn" id="resetAllCancel" type="button">Cancel</button>
+        <button class="btn danger" id="resetAllConfirm" type="button">Xác nhận xóa &amp; Tải mới</button>
+      </div>
+    </div>
+  </div>
 
   <!-- TRANG NHẬT KÝ CHUNG -->
   <div id="logPage" role="dialog" aria-label="Nhật ký vận hành">
@@ -261,6 +302,21 @@
         }, function (e) {
           msg.style.color = '#b91c1c'; msg.textContent = '⚠️ ' + e.message;
         }).then(function () { file.value = ''; });
+      });
+
+      // ---------- Dọn TẤT CẢ bộ nhớ tạm của 3 app ----------
+      var raModal = document.getElementById('resetAllModal');
+      function openResetAll() { raModal.classList.add('open'); }
+      function closeResetAll() { raModal.classList.remove('open'); }
+      document.getElementById('btnResetAll').addEventListener('click', openResetAll);
+      document.getElementById('resetAllX').addEventListener('click', closeResetAll);
+      document.getElementById('resetAllCancel').addEventListener('click', closeResetAll);
+      raModal.addEventListener('click', function (e) { if (e.target === raModal) closeResetAll(); });
+      document.getElementById('resetAllConfirm').addEventListener('click', function () {
+        var n = SA.clearAllAppData();
+        closeResetAll();
+        SA.toast('🔄 Đã dọn toàn bộ bộ nhớ tạm (' + n + ' mục)! Đang tải lại dữ liệu mới từ GitHub...');
+        setTimeout(function () { window.location.reload(); }, 450);
       });
 
       // ---------- Nhật ký chung ----------

@@ -1343,6 +1343,42 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       showToast('✅ Ghi nhận — sẽ nhắc lại sau 30 phút');
     }
 
+    // ===== DỌN BỘ NHỚ TẠM & NHẬN DỮ LIỆU MỚI TỪ GITHUB (giống hệt nút của Đồ ăn ngon / Báo chí) =====
+    // Xóa dữ liệu "tạm" (quán thêm tay, ẩn/xóa, chỉnh sửa, nhóm tùy chỉnh) để data.js mới trên GitHub có hiệu lực.
+    // GIỮ NGUYÊN: nhật ký, ô lưu trữ đáo hạn, quán/thương hiệu đã ghim, thống kê lượt xem, ghim nhà, công tắc nhắc backup.
+    function openCoffeeResetTempModal() {
+      const m = document.getElementById('coffeeResetTempModal');
+      if (m) m.classList.remove('hidden');
+    }
+    function closeCoffeeResetTempModal() {
+      const m = document.getElementById('coffeeResetTempModal');
+      if (m) m.classList.add('hidden');
+    }
+    function confirmCoffeeResetTemp() {
+      opsLog('warn', 'RESET-TEMP', 'Dọn bộ nhớ tạm Coffee Tracking & nhận dữ liệu mới từ GitHub',
+        `custom=${(state.customStores || []).length} hidden=${(state.hiddenDefaultStoreIds || []).length}`);
+      [STORAGE_KEYS.CUSTOM_STORES, STORAGE_KEYS.HIDDEN_DEFAULT_STORES, STORAGE_KEYS.DELETED_IDS,
+       STORAGE_KEYS.NAME_OVERRIDES, STORAGE_KEYS.BRAND_OVERRIDES, STORAGE_KEYS.SIZE_OVERRIDES, STORAGE_KEYS.SOCKET_OVERRIDES,
+       STORAGE_KEYS.AREA_OVERRIDES, STORAGE_KEYS.COORD_OVERRIDES, STORAGE_KEYS.ADDRESS_OVERRIDES, STORAGE_KEYS.CUSTOM_GROUPS
+      ].forEach(k => { try { window.localStorage.removeItem(k); } catch (e) {} });
+      // Làm rỗng luôn dữ liệu trong bộ nhớ để không bị ghi ngược lại xuống localStorage trước khi tải lại trang
+      state.customStores = [];
+      state.hiddenDefaultStoreIds = [];
+      state.deletedIds = {};
+      state.nameOverrides = {};
+      state.brandOverrides = {};
+      state.sizeOverrides = {};
+      state.socketOverrides = {};
+      state.areaOverrides = {};
+      state.coordOverrides = {};
+      state.addressOverrides = {};
+      state.customGroups = [];
+      state.exitBackupReminder = false; // chỉ trong bộ nhớ (không lưu): tải lại trang không bị hỏi "rời trang?"
+      closeCoffeeResetTempModal();
+      showToast('🔄 Đã dọn bộ nhớ tạm! Đang tải lại dữ liệu mới từ GitHub...');
+      setTimeout(() => { window.location.reload(); }, 450);
+    }
+
     function toggleExitBackupReminderSetting(enabled) {
       state.exitBackupReminder = Boolean(enabled);
       safeSaveJSON(STORAGE_KEYS.EXIT_BACKUP_REMINDER, state.exitBackupReminder);
