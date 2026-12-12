@@ -1,6 +1,6 @@
 // ============================================================
-// Coffee Tracking (v62) - Toàn bộ logic ứng dụng & Chẩn đoán mật độ đa nhân tố
-// Cập nhật từ coffee-tracking-v61-github (v62)
+// Coffee Tracking (v65) - Toàn bộ logic ứng dụng & Chẩn đoán mật độ đa nhân tố
+// Cập nhật từ coffee-tracking-v61-github (v65)
 // ============================================================
 
 /* ===== DIAGNOSTIC LOG / ERROR RECORDER v42 =====
@@ -213,7 +213,7 @@
       };
     }
 
-    // ==================== (v64) LOG GIAO DIỆN: kiểm tra DOM/ID/tràn khung/modal/tài nguyên lỗi ====================
+    // ==================== (v65) LOG GIAO DIỆN: kiểm tra DOM/ID/tràn khung/modal/tài nguyên lỗi ====================
     const UI_CRITICAL_IDS = [
       'detailModal', 'checkinModal', 'opsLogPage', 'opsLogList', 'appVersionBadge', 'searchInput',
       'modalCrowdClusterBadge', 'modalChartDayType', 'modalChartDayTabs', 'modalCrowdStatusBadge',
@@ -621,7 +621,7 @@ let state = {
       exitBackupReminder: true,
       activeModalStoreId: null,
       modalChartDayType: 'weekday',
-      modalChartDayIdx: 0, // v64: 0=T2 ... 6=CN (biểu đồ 7 ngày)
+      modalChartDayIdx: 0, // v65: 0=T2 ... 6=CN (biểu đồ 7 ngày)
       manualSizeOverrideInAddModal: false
     };
 
@@ -5329,7 +5329,7 @@ function updateHeaderGpsBadge() {
       const miniPage = document.getElementById('clusterNoteMiniPage');
       if (miniPage) miniPage.classList.add('hidden');
     }
-    // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v62) ====================
+    // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v65) ====================
     const CROWD_CLUSTERS = {
       MALL_RETAIL: {
         key: 'MALL_RETAIL',
@@ -5518,7 +5518,7 @@ function classifyStoreCluster(store) {
       return (maxVal - minVal) <= 5;
     }
 
-    // ==================== (v64) HỒ SƠ 7 NGÀY (T2 -> CN) - mô phỏng giống Google "Popular times" ====================
+    // ==================== (v65) HỒ SƠ 7 NGÀY (T2 -> CN) - mô phỏng giống Google "Popular times" ====================
     // Mỗi ngày có hệ số theo 4 mốc: sáng (8h), trưa (12h30), chiều (16h), tối (19h30). Nội suy mượt giữa các mốc.
     const CROWD_DAY_PROFILES = [
       { short: 'T2', name: 'Thứ 2', m: 1.04, n: 0.96, a: 0.93, e: 0.92 },
@@ -5565,7 +5565,7 @@ function classifyStoreCluster(store) {
       const baseCurve = (store.isCustom || hasGenericDefaultCurve(rawHourly))
         ? buildSmartArchetypeCurve(store, isWeekend)
         : rawHourly;
-      // (v64) Khi biểu đồ 7 ngày truyền dayIdx -> điều chỉnh đường cong theo đúng thứ trong tuần
+      // (v65) Khi biểu đồ 7 ngày truyền dayIdx -> điều chỉnh đường cong theo đúng thứ trong tuần
       const historicalCurve = (options && Number.isInteger(options.dayIdx))
         ? applyDayProfileToCurve(baseCurve, options.dayIdx)
         : baseCurve;
@@ -6659,7 +6659,7 @@ function buildShopeeFoodUrl(store) {
       renderModalDistance();
     }
 
-    // (v64) Giữ lại hàm cũ để tương thích: 'weekday' -> hôm nay nếu là T2-T6 (nếu không thì T2), 'weekend' -> T7
+    // (v65) Giữ lại hàm cũ để tương thích: 'weekday' -> hôm nay nếu là T2-T6 (nếu không thì T2), 'weekend' -> T7
     function switchChartDayType(type) {
       const today = getTodayDayIdx();
       if (type === 'weekend') switchChartDayIdx(today >= 5 ? today : 5);

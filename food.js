@@ -1,3 +1,4 @@
+// GQ-VERSION: v65
 // ============================================================================================
 // food.js  —  LOGIC RIÊNG CỦA APP "ĐỒ ĂN NGON"
 // Quán ngon được GOM THEO TỈNH THÀNH (giống chuyên mục của app Báo chí). Bấm vào quán là mở Google Maps thật.

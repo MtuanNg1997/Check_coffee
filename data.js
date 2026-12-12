@@ -1,6 +1,6 @@
 // ============================================================
 // Coffee Tracking (v65) - Dữ liệu quán & Cấu hình lưu trữ
-// Cập nhật từ v64 lên v65:
+// Cập nhật từ v65 lên v65:
 //  - Toàn bộ quán (ban đầu 137 quán = 9 mặc định + 128 tự thêm) nằm trong DEFAULT_STORES bên dưới.
 //  - Quán mới thêm trong app: vào Cài đặt -> "Xuất data.js" -> chép đè file này lên GitHub.
 //  - Chỉ sửa giữa 2 dòng đánh dấu BẮT ĐẦU / KẾT THÚC (app tự thay phần giữa khi xuất data.js).

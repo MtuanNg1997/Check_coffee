@@ -1,3 +1,4 @@
+// GQ-VERSION: v65
 // ============================================================================================
 // news.js  —  LOGIC RIÊNG CỦA APP "BÁO CHÍ TIN TỨC"
 // Dùng chung: shared-core.js (SuperApp) và data.js (DEFAULT_NEWS_SOURCES). Không đụng gì tới coffee.
