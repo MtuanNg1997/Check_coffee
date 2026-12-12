@@ -132,7 +132,13 @@
         <p class="text-[11px] text-hl-brown/70 leading-snug">Sao lưu chung cả 3 app nằm ở Trang chủ.</p>
         <a href="./index.html" class="inline-block text-xs font-bold px-3 py-2 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15">🏠 Mở Trang chủ</a>
       </div>
-    </section>
+    
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">📒 Nhật ký vận hành &amp; lỗi riêng — Báo chí tin tức</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Ghi lại thao tác, click, lỗi JavaScript, lỗi Promise và trạng thái kết nối mạng. Nhật ký được lưu riêng trên thiết bị, tối đa 300 dòng; không trộn với Coffee Tracking hoặc ứng dụng còn lại.</p>
+        <button type="button" onclick="NewsOpsLog.open()" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-app text-white active:scale-95">📖 Xem nhật ký vận hành</button>
+      </div>
+</section>
   </main>
 
   <!-- ==================== THANH ĐIỀU HƯỚNG DƯỚI ==================== -->
@@ -151,6 +157,34 @@
     </div>
   </nav>
 
+
+
+  <!-- TRANG NHẬT KÝ VẬN HÀNH RIÊNG: BÁO CHÍ TIN TỨC -->
+  <div id="newsOpsLogPage" class="hidden fixed inset-0 z-[1200] bg-hl-cream overflow-y-auto">
+    <div class="sticky top-0 z-10 bg-app text-white px-4 py-3 flex items-center justify-between gap-2 shadow-md">
+      <button type="button" onclick="NewsOpsLog.close()" class="text-sm font-bold bg-white/15 rounded-xl px-3 py-1.5">← Quay lại</button>
+      <h2 class="text-sm font-extrabold">📒 Nhật ký vận hành &amp; Debug</h2>
+      <span class="w-16"></span>
+    </div>
+    <div class="max-w-lg mx-auto p-3 space-y-2.5">
+      <div class="bg-white rounded-xl p-2.5 border border-hl-brown/15 space-y-1">
+        <p id="newsOpsLogMeta" class="text-[11px] font-bold text-hl-brown break-all"></p>
+        <p class="text-[11px] text-hl-brown/75">Vòng đệm tối đa 300 dòng gần nhất, chỉ thuộc ứng dụng Báo chí tin tức. Nhật ký lưu trên máy, không nằm trong file Backup.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="NewsOpsLog.filter('all')" id="newsOpsFilterAll" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Tất cả</button>
+        <button type="button" onclick="NewsOpsLog.filter('err')" id="newsOpsFilterErr" class="text-xs font-bold px-3 py-1.5 rounded-xl border">Cảnh báo + Lỗi</button>
+        <button type="button" onclick="NewsOpsLog.copy(false)" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-app text-white">📋 Copy Full Log</button>
+        <button type="button" onclick="NewsOpsLog.copy(true)" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-brown text-white">⚠️ Copy Lỗi/Cảnh báo</button>
+        <button type="button" onclick="NewsOpsLog.download('txt')" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-hl-sand text-hl-brown border">⬇ Tải .txt</button>
+        <button type="button" onclick="NewsOpsLog.download('json')" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-300">⬇ Tải .json</button>
+        <button type="button" onclick="NewsOpsLog.refresh()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200">↻ Làm mới</button>
+        <button type="button" onclick="NewsOpsLog.clear()" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200">🗑 Xóa nhật ký</button>
+      </div>
+      <p id="newsOpsLogCount" class="text-[11px] font-semibold text-hl-brown/70"></p>
+      <div id="newsOpsLogList" class="font-mono text-[11px] leading-snug space-y-1.5 pb-12"></div>
+    </div>
+  </div>
 
   <!-- ==================== MODAL CẢNH BÁO DỌN BỘ NHỚ TẠM ==================== -->
   <div id="resetTempModal" role="alertdialog" aria-modal="true" aria-labelledby="resetTempTitle"
@@ -181,5 +215,82 @@
   <script src="./shared-core.js"></script>
   <script src="./data-news.js"></script>
   <script src="./news.js"></script>
+
+<script>
+/* Giao diện đọc nhật ký riêng Báo chí tin tức; dùng API đã có trong news.js. */
+window.NewsOpsLog = (() => {
+  const app = 'news';
+  const key = 'sa_news_ops_log_v1';
+  let mode = 'all';
+  const el = (id) => document.getElementById(id);
+  const api = () => window.GocQuenDiagnostics && window.GocQuenDiagnostics[app];
+  const read = () => {
+    try {
+      const a = api();
+      if (a && typeof a.read === 'function') return a.read().slice(-300);
+      const raw = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(raw) ? raw.slice(-300) : [];
+    } catch (_) { return []; }
+  };
+  const line = (x) => `[${x.iso || (x.t ? new Date(x.t).toISOString() : '')}] [${String(x.l || 'info').toUpperCase()}] [${x.c || 'APP'}] ${x.m || ''} ${x.d || ''} ${x.stack || ''}`.trim();
+  const visible = () => read().filter(x => mode === 'all' || ['warn','warning','error','fatal'].includes(String(x.l || '').toLowerCase()));
+  const render = () => {
+    const rows = visible();
+    const all = read();
+    el('newsOpsLogMeta').textContent = `Ứng dụng: Báo chí tin tức · Bộ nhớ: ${key} · Giới hạn: 300 dòng`;
+    el('newsOpsLogCount').textContent = `Đang hiển thị ${rows.length} / ${all.length} dòng nhật ký`;
+    el('newsOpsLogList').innerHTML = '';
+    if (!rows.length) {
+      const p = document.createElement('p');
+      p.className = 'bg-white rounded-xl border border-hl-brown/10 p-3 text-xs text-hl-brown/60';
+      p.textContent = 'Chưa có nhật ký phù hợp. Hãy thao tác trong ứng dụng rồi bấm Làm mới.';
+      el('newsOpsLogList').appendChild(p);
+    } else {
+      rows.slice().reverse().forEach(x => {
+        const p = document.createElement('pre');
+        p.className = 'whitespace-pre-wrap break-words rounded-xl border p-2 ' + (['error','fatal'].includes(String(x.l).toLowerCase()) ? 'bg-red-50 border-red-200 text-red-800' : String(x.l).toLowerCase() === 'warn' || String(x.l).toLowerCase() === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-white border-hl-brown/10 text-hl-brown');
+        p.textContent = line(x);
+        el('newsOpsLogList').appendChild(p);
+      });
+    }
+    el('newsOpsFilterAll').className = 'text-xs font-bold px-3 py-1.5 rounded-xl border ' + (mode === 'all' ? 'bg-app text-white border-app' : 'bg-white text-hl-brown');
+    el('newsOpsFilterErr').className = 'text-xs font-bold px-3 py-1.5 rounded-xl border ' + (mode === 'err' ? 'bg-app text-white border-app' : 'bg-white text-hl-brown');
+  };
+  const open = () => { el('newsOpsLogPage').classList.remove('hidden'); mode = 'all'; render(); };
+  const close = () => el('newsOpsLogPage').classList.add('hidden');
+  const filter = (v) => { mode = v === 'err' ? 'err' : 'all'; render(); };
+  const copy = async (errorsOnly) => {
+    const rows = read().filter(x => !errorsOnly || ['warn','warning','error','fatal'].includes(String(x.l || '').toLowerCase()));
+    const value = rows.map(line).join('\\n') || 'Không có nhật ký.';
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
+      else {
+        const ta = document.createElement('textarea'); ta.value = value; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      alert(errorsOnly ? 'Đã copy nhật ký lỗi/cảnh báo.' : 'Đã copy toàn bộ nhật ký.');
+    } catch (e) { alert('Không thể copy tự động. Hãy thử tải file TXT.'); }
+  };
+  const download = (format) => {
+    const rows = read();
+    const value = format === 'json' ? JSON.stringify(rows, null, 2) : rows.map(line).join('\\n');
+    const blob = new Blob([value], { type: format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z');
+    a.href = url; a.download = `news-ops-log-${stamp}.${format}`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const refresh = () => render();
+  const clear = () => {
+    if (!confirm('Xóa toàn bộ nhật ký riêng của Báo chí tin tức trên thiết bị này?')) return;
+    const a = api();
+    if (a && typeof a.clear === 'function') a.clear();
+    else localStorage.removeItem(key);
+    render();
+  };
+  return { open, close, filter, copy, download, refresh, clear };
+})();
+</script>
+
 </body>
 </html>

@@ -24,7 +24,77 @@
   const T = SA.taxonomy(db, 'provs', FALLBACK);
   const esc = SA.escapeHTML;
   const $ = (id) => document.getElementById(id);
-  const log = (lv, tag, msg, d) => SA.log(lv, tag, msg, d);
+  // ---------- Nhật ký chẩn đoán riêng Đồ ăn ngon (300 dòng) ----------
+  // Tách khỏi sa_log_v1 để mỗi ứng dụng có vòng đệm độc lập, không ghi đè log của app khác.
+  const DIAG_KEY = 'sa_food_ops_log_v1';
+  const DIAG_MAX = 300;
+  const DIAG_SESSION = 'gq_food_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  let diagBuffer = null;
+  const diagRead = () => {
+    if (diagBuffer) return diagBuffer;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(DIAG_KEY) || '[]');
+      diagBuffer = Array.isArray(parsed) ? parsed.slice(-DIAG_MAX) : [];
+    } catch (_) { diagBuffer = []; }
+    return diagBuffer;
+  };
+  const diagWrite = () => {
+    try { localStorage.setItem(DIAG_KEY, JSON.stringify(diagRead().slice(-DIAG_MAX))); } catch (_) {}
+  };
+  const diagRecord = (level, tag, message, detail, extra) => {
+    try {
+      const now = Date.now();
+      const row = {
+        t: now, iso: new Date(now).toISOString(), sid: DIAG_SESSION,
+        app: 'food', l: level || 'info', c: String(tag || 'APP').slice(0, 40),
+        m: String(message || '').slice(0, 300),
+        d: typeof detail === 'string' ? detail.slice(0, 700) : (() => {
+          try { const encoded = JSON.stringify(detail); return String(encoded === undefined ? detail : encoded).slice(0, 700); } catch (_) { return String(detail).slice(0, 700); }
+        })()
+      };
+      if (extra && extra.stack) row.stack = String(extra.stack).slice(0, 1200);
+      if (extra && extra.where) row.where = String(extra.where).slice(0, 240);
+      const buf = diagRead(); buf.push(row);
+      if (buf.length > DIAG_MAX) buf.splice(0, buf.length - DIAG_MAX);
+      diagWrite();
+    } catch (_) {}
+  };
+  const diagTarget = (el) => {
+    if (!el) return 'unknown';
+    const node = el.closest ? (el.closest('button,a,[role="button"],input,select,textarea,[data-action],[id]') || el) : el;
+    const text = String(node.innerText || node.value || node.getAttribute && (node.getAttribute('aria-label') || node.getAttribute('title')) || '').replace(/\\s+/g, ' ').trim().slice(0, 100);
+    return `tag=${node.tagName || ''} id=${node.id || ''} class=${String(node.className || '').slice(0, 100)} text="${text}" href=${node.href || ''}`;
+  };
+  document.addEventListener('click', (event) => {
+    diagRecord('info', 'CLICK', 'Người dùng click', diagTarget(event.target));
+  }, true);
+  window.addEventListener('error', (event) => {
+    diagRecord('error', 'JS-ERROR', event.message || 'Lỗi JavaScript',
+      `file=${event.filename || ''} line=${event.lineno || 0} col=${event.colno || 0}`,
+      { stack: event.error && event.error.stack });
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    diagRecord('error', 'PROMISE', reason && reason.message || String(reason),
+      'Promise không được xử lý', { stack: reason && reason.stack });
+  });
+  window.addEventListener('offline', () => diagRecord('warn', 'NETWORK', 'Mất kết nối mạng'));
+  window.addEventListener('online', () => diagRecord('info', 'NETWORK', 'Kết nối mạng trở lại'));
+  // API đọc/xuất nhật ký phục vụ kiểm tra từ DevTools: window.GocQuenDiagnostics.food.read()/text()/clear()
+  const diagApi = {
+    read: () => diagRead().slice(),
+    text: () => diagRead().map(x => `[${x.iso}] [${x.l}] [${x.c}] ${x.m} ${x.d || ''} ${x.stack || ''}`).join('\\n'),
+    clear: () => { diagBuffer = []; diagWrite(); },
+    key: DIAG_KEY,
+    limit: DIAG_MAX
+  };
+  window.GocQuenDiagnostics = window.GocQuenDiagnostics || {};
+  window.GocQuenDiagnostics.food = diagApi;
+  diagRecord('info', 'APP', 'Mở ứng dụng', `version=food protocol=${location.protocol} viewport=${window.innerWidth}x${window.innerHeight} online=${navigator.onLine}`);
+  const log = (lv, tag, msg, d) => {
+    diagRecord(lv, tag, msg, d);
+    SA.log(lv, tag, msg, d);
+  };
   const defaults = (typeof DEFAULT_FOOD_PINS !== 'undefined' && Array.isArray(DEFAULT_FOOD_PINS)) ? DEFAULT_FOOD_PINS : [];
   const arr = (v) => Array.isArray(v) ? v : [];
 

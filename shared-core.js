@@ -100,7 +100,7 @@
   // ---------- 4. SAO LƯU / KHÔI PHỤC TOÀN BỘ ----------
   // Gom mọi key của cả 3 app: coffee (ct_*, hl_tracker_*) + news/food (sa_*).
   // Bỏ qua các key chỉ của riêng từng máy: nhật ký lỗi (ct_ops_log_v1), phiên gần nhất (ct_session_v1), mã thiết bị (ct_device_id_v2).
-  const SKIP_KEYS = new Set(['ct_ops_log_v1', 'ct_session_v1', 'ct_device_id_v2', 'sa_log_v1', 'sa_launcher_lastBackupAt', 'sa_launcher_exitPromptAt']);
+  const SKIP_KEYS = new Set(['ct_ops_log_v1', 'sa_food_ops_log_v1', 'sa_news_ops_log_v1', 'ct_session_v1', 'ct_device_id_v2', 'sa_log_v1', 'sa_launcher_lastBackupAt', 'sa_launcher_exitPromptAt']);
   const isOurKey = (k) => !SKIP_KEYS.has(k) && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_'));
 
   function collectAll() {
@@ -472,9 +472,9 @@
   // github.io có thể còn web khác của bạn. Trả về số key đã xóa. Sau đó nên tải lại trang để nhận dữ liệu gốc mới từ GitHub.
   // keepCoffeeJournal (mặc định true): GIỮ LẠI Nhật ký Coffee (hl_tracker_journal_v1) và ô lưu trữ đáo hạn (hl_tracker_archive_30d_v1).
   const KEEP_JOURNAL_KEYS = ['hl_tracker_journal_v1', 'hl_tracker_archive_30d_v1'];
-  // Khóa HỆ THỐNG: KHÔNG BAO GIỜ bị xóa khi dọn (nhật ký chung sa_log_v1, nhật ký riêng của Coffee ct_ops_log_v1, mã thiết bị).
+  // Khóa HỆ THỐNG: KHÔNG BAO GIỜ bị xóa khi dọn (nhật ký chung + nhật ký riêng 3 app + mã thiết bị).
   // Nhật ký là vòng đệm tối đa 500 dòng nên không thể phình to; muốn xóa thì dùng nút "🗑 Xóa" trong trang Nhật ký.
-  const KEEP_SYSTEM_KEYS = ['sa_log_v1', 'ct_ops_log_v1', 'ct_device_id_v2'];
+  const KEEP_SYSTEM_KEYS = ['sa_log_v1', 'ct_ops_log_v1', 'sa_food_ops_log_v1', 'sa_news_ops_log_v1', 'ct_device_id_v2'];
   function clearAllAppData(keepCoffeeJournal) {
     const keep = keepCoffeeJournal !== false;
     let n = 0;

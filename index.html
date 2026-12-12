@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+  <!-- GQ-VERSION: v65 -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#53382C">
@@ -121,6 +122,24 @@
     .ra-keep { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 12px; font-weight: 700; color: var(--brown); line-height: 1.4; cursor: pointer; }
     .ra-keep input { margin-top: 2px; width: 16px; height: 16px; flex: none; accent-color: #53382C; }
     .btn.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+    /* Khung Update Version (3 app) */
+    .ver-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .ver-head h2 { margin: 0; }
+    .ver-badge { font: 800 12px ui-monospace, Menlo, Consolas, monospace; padding: 3px 10px; border-radius: 9999px; background: #fef3c7; color: #78350f; border: 1px solid #f59e0b; }
+    a.btn, label.btn { display: inline-block; text-decoration: none; }
+    .btn[disabled] { opacity: .6; cursor: not-allowed; }
+    #verFileList { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+    #verReport { margin-top: 10px; font-size: 12px; line-height: 1.45; }
+    .ver-line { font-weight: 700; color: var(--brown); margin-bottom: 6px; }
+    .ver-ok { background: #f0fdf4; border: 1px solid #86efac; color: #166534; border-radius: 10px; padding: 8px 10px; font-weight: 700; margin: 6px 0; }
+    .ver-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 8px 10px; font-weight: 700; margin: 6px 0; }
+    .ver-note { font-size: 11px; color: rgba(83,56,44,.75); margin: 6px 0; }
+    .ver-tbl { width: 100%; border-collapse: collapse; font-size: 11px; margin: 6px 0; }
+    .ver-tbl th, .ver-tbl td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(83,56,44,.12); }
+    .ver-tbl tr.big td { color: #b91c1c; font-weight: 800; }
+    .ver-mis { font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid rgba(83,56,44,.14); border-radius: 8px; padding: 6px 8px; margin: 6px 0; word-break: break-word; }
+    .ver-mis span { color: rgba(83,56,44,.6); }
+    .ver-dl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     footer { text-align: center; font-size: 11px; color: rgba(83,56,44,.55); margin-top: 18px; }
   </style>
 </head>
@@ -182,6 +201,24 @@
       </div>
     </section>
 
+    <section class="panel" id="verPanel" aria-labelledby="verTitle">
+      <div class="ver-head"><h2 id="verTitle">🚀 Update Version cả 3 app</h2><span id="srcVerBadge" class="ver-badge">v65</span></div>
+      <p>Kiểm tra toàn bộ source (<b>Coffee, Báo chí, Đồ ăn</b> + trang chủ): so dòng code cũ/mới và soát dấu/comment version. Nếu có thay đổi, nhập version mới để app sửa mọi chỗ version cho đồng nhất rồi <b>xuất các file đã sửa</b> để bạn chép đè lên GitHub. Nếu chưa có gì thay đổi, nút sẽ báo "Hiện tại là version mới nhất".</p>
+      <div class="btn-row">
+        <label class="btn" for="verFiles">📂 Chọn file nguồn</label>
+        <input type="file" id="verFiles" accept=".html,.js,text/html,application/javascript,text/javascript" multiple hidden>
+        <button class="btn" id="btnVerCheck" type="button">🔍 Chỉ kiểm tra</button>
+        <button class="btn" id="btnVerRebase" type="button" title="Lấy file đang chọn / đang chạy làm mốc code cũ">♻ Đặt mốc so sánh</button>
+      </div>
+      <div id="verFileList"></div>
+      <div class="btn-row">
+        <button class="btn primary" id="btnVerUpdate" type="button" style="flex:1;min-width:12rem;padding:13px 14px">⚡ Update Version &amp; Xuất file</button>
+        <a class="btn" id="btnVerGithub" href="https://github.com/MtuanNg1997/Check_coffee/upload/main" target="_blank" rel="noopener" style="background:#1e293b;color:#fff;border-color:#1e293b">↗ Mở GitHub</a>
+      </div>
+      <div id="verReport" role="status"></div>
+      <div id="verOut"></div>
+    </section>
+
     <section class="panel" aria-labelledby="lgTitle">
       <h2 id="lgTitle">📒 Nhật ký vận hành chung</h2>
       <p>Ghi lại việc từng app đang làm và các lỗi xảy ra. Mỗi dòng gắn nhãn app (☕ Coffee, 📰 Báo chí, 🍜 Đồ ăn) nên lọc riêng được. Khi có lỗi: mở nhật ký, lọc app bị lỗi, bấm Copy rồi gửi cho người sửa.</p>
@@ -227,6 +264,218 @@
   </div>
 
   <script src="./shared-core.js"></script>
+  <script>
+/* ===== GQVer: ENGINE KIỂM TRA & ĐỒNG BỘ VERSION CHO TOÀN BỘ SOURCE (không đụng DOM, không đụng biến toàn cục nào khác ngoài window.GQVer) ===== */
+window.GQVer = (() => {
+  'use strict';
+  const FILES = ['index.html', 'shared-core.js', 'coffee.html', 'coffee.js', 'data.js', 'food.html', 'food.js', 'data-food.js', 'news.html', 'news.js', 'data-news.js'];
+  const BIG_LINES = 200;      // từ ngần này dòng thay đổi (ở bất kỳ file nào) trở lên => cảnh báo "thay đổi lớn"
+  const STALE_WINDOW = 3;     // comment ghi vN với N >= (version hiện tại - 3) mà khác version hiện tại => coi là "lệch version"
+  const modeOf = (n) => (/\.html?$/i.test(n) ? 'html' : 'js');
+
+  // Nhãn version trong comment: chữ v + từ 2 chữ số trở lên (có thể kèm phần thập phân). KHÔNG đụng nhãn 1 chữ số như Backup/Schema, tên file/khóa có gạch nối hoặc gạch dưới đứng trước/sau
+  const TAG_RE = /(?<![\w\-./])[vV](\d{2,4})((?:\.\d+)*)(?![\w-]|\.\d)/g;
+  const STAMP_RE = /Coffee Tracking\s*\(|GQ-VERSION|Phiên bản[^)]{0,30}\(|current version/i;       // dòng comment "đóng dấu version của file"
+  const CHANGELOG_RE = /(từ\s+)v\d{2,4}(?:\.\d+)*(\s+lên\s+)v\d{2,4}(?:\.\d+)*/i;                    // dạng câu "Cập nhật từ vA lên vB"
+  const major = (v) => { const m = /(\d+)/.exec(String(v || '')); return m ? parseInt(m[1], 10) : 0; };
+
+  // ---------- 1. TÌM VÙNG COMMENT (biết bỏ qua chuỗi '..', "..", `..${..}..`, regex /../) ----------
+  function findCommentSpans(text, mode) {
+    const spans = [], n = text.length;
+    let ctx = mode === 'html' ? 'html' : 'js', i = 0, last = '';
+    const REGEX_PREV = '(,=:[!&|?{};+-*%<>~^';
+    function skipStr(p, q) { p++; while (p < n) { const c = text[p]; if (c === '\\') { p += 2; continue; } if (c === q || c === '\n') return p + 1; p++; } return n; }
+    function skipTpl(p) {
+      while (p < n) {
+        const c = text[p];
+        if (c === '\\') { p += 2; continue; }
+        if (c === '`') return p + 1;
+        if (c === '$' && text[p + 1] === '{') { p = skipBraces(p + 2); continue; }
+        p++;
+      }
+      return n;
+    }
+    function skipBraces(p) {
+      let depth = 1;
+      while (p < n && depth > 0) {
+        const c = text[p];
+        if (c === '"' || c === "'") { p = skipStr(p, c); continue; }
+        if (c === '`') { p = skipTpl(p + 1); continue; }
+        if (c === '/' && text[p + 1] === '/') { const e = text.indexOf('\n', p); p = e < 0 ? n : e; continue; }
+        if (c === '/' && text[p + 1] === '*') { const e = text.indexOf('*/', p + 2); p = e < 0 ? n : e + 2; continue; }
+        if (c === '{') depth++; else if (c === '}') depth--;
+        p++;
+      }
+      return p;
+    }
+    function skipRegex(p) {
+      p++; let cls = false;
+      while (p < n) {
+        const c = text[p];
+        if (c === '\\') { p += 2; continue; }
+        if (c === '\n') return p;
+        if (cls) { if (c === ']') cls = false; }
+        else if (c === '[') cls = true;
+        else if (c === '/') { p++; while (p < n && /[a-z]/i.test(text[p])) p++; return p; }
+        p++;
+      }
+      return n;
+    }
+    while (i < n) {
+      const c = text[i];
+      if (ctx === 'html') {
+        if (c !== '<') { i++; continue; }
+        if (text.startsWith('<!--', i)) { let e = text.indexOf('-->', i + 4); e = e < 0 ? n : e + 3; spans.push([i, e]); i = e; continue; }
+        const m = /^<(script|style)\b[^>]*>/i.exec(text.substr(i, 400));
+        if (m) { ctx = m[1].toLowerCase() === 'script' ? 'js' : 'css'; i += m[0].length; last = ''; continue; }
+        i++; continue;
+      }
+      if (mode === 'html' && c === '<' && /^<\/(script|style)\s*>/i.test(text.substr(i, 12))) { ctx = 'html'; i++; continue; }
+      if (ctx === 'css') {
+        if (c === '/' && text[i + 1] === '*') { let e = text.indexOf('*/', i + 2); e = e < 0 ? n : e + 2; spans.push([i, e]); i = e; } else i++;
+        continue;
+      }
+      // --- JS ---
+      if (c === '/' && text[i + 1] === '/' && text[i - 1] !== ':') {
+        let e = text.indexOf('\n', i); if (e < 0) e = n;
+        if (mode === 'html') { const t = text.indexOf('</script', i); if (t >= 0 && t < e) e = t; }
+        spans.push([i, e]); i = e; continue;
+      }
+      if (c === '/' && text[i + 1] === '*') { let e = text.indexOf('*/', i + 2); e = e < 0 ? n : e + 2; spans.push([i, e]); i = e; continue; }
+      if (c === '"' || c === "'") { i = skipStr(i, c); last = c; continue; }
+      if (c === '`') { i = skipTpl(i + 1); last = '`'; continue; }
+      if (c === '/') {
+        if (last === '' || REGEX_PREV.indexOf(last) >= 0) { i = skipRegex(i); last = 'a'; } else { i++; last = '/'; }
+        continue;
+      }
+      if (!/\s/.test(c)) last = c;
+      i++;
+    }
+    return spans;
+  }
+
+  // ---------- 2. QUÉT 1 FILE ----------
+  function lineIndexer(text) {
+    const starts = [0];
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+    return (off) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; } return lo + 1; };
+  }
+  const OFFICIAL = [
+    { kind: 'APP_VERSION', exts: /\.js$/i, re: /(\bAPP_VERSION\s*=\s*['"])(v?\d[\w.\-]*)(['"])/g },
+    { kind: 'DIAG_VERSION_TAG', exts: /\.js$/i, re: /(\bDIAG_VERSION_TAG\s*=\s*['"][^'"\n]*\[)(v?\d[\w.\-]*)(\])/g },
+    { kind: 'badge', exts: /\.html?$/i, re: /(id="(?:appVersionBadge|srcVerBadge)"[^>]*>\s*)(v?\d[\w.\-]*)(\s*<)/g }
+  ];
+  function scanSource(name, text) {
+    const lineAt = lineIndexer(text);
+    const out = { name, officials: [], comments: [], hasMarker: /GQ-VERSION\s*:/.test(text), hasHeader: /Coffee Tracking\s*\(v?\d/.test(text) };
+    OFFICIAL.forEach((o) => {
+      if (!o.exts.test(name)) return;
+      o.re.lastIndex = 0; let m;
+      while ((m = o.re.exec(text))) out.officials.push({ line: lineAt(m.index), ver: m[2], kind: o.kind });
+    });
+    findCommentSpans(text, modeOf(name)).forEach(([s, e]) => {
+      let off = s;
+      text.slice(s, e).split('\n').forEach((ln) => {
+        const toks = []; let m; TAG_RE.lastIndex = 0;
+        while ((m = TAG_RE.exec(ln))) toks.push({ ver: m[0], major: parseInt(m[1], 10) });
+        if (toks.length) out.comments.push({ line: lineAt(off), text: ln.trim().slice(0, 100), isStamp: STAMP_RE.test(ln), isChange: CHANGELOG_RE.test(ln), toks });
+        off += ln.length + 1;
+      });
+    });
+    return out;
+  }
+
+  // ---------- 3. VERSION HIỆN TẠI ----------
+  function detectCurrent(scans, fallback) {
+    const by = (n, kind) => { const s = scans[n]; const o = s && s.officials.find((x) => (kind ? x.kind === kind : true)); return o ? o.ver : null; };
+    let v = by('coffee.js', 'APP_VERSION') || by('index.html', 'badge');
+    if (!v) { for (const n of Object.keys(scans)) { const o = scans[n].officials[0]; if (o) { v = o.ver; break; } } }
+    return v || fallback || null;
+  }
+  function normalizeVer(input) {
+    let t = String(input == null ? '' : input).trim().replace(/^V/, 'v');
+    if (/^\d/.test(t)) t = 'v' + t;
+    return /^v\d+(\.\d+){0,2}$/.test(t) ? t : '';
+  }
+  function suggestNext(cur) {
+    const m = /^(v?)(\d+)((?:\.\d+)*)$/i.exec(String(cur || ''));
+    if (!m) return 'v1';
+    if (m[3]) { const parts = m[3].split('.').filter(Boolean); parts[parts.length - 1] = String(parseInt(parts[parts.length - 1], 10) + 1); return (m[1] || 'v') + m[2] + '.' + parts.join('.'); }
+    return (m[1] || 'v') + (parseInt(m[2], 10) + 1);
+  }
+
+  // ---------- 4. SO SÁNH DÒNG CODE CŨ / MỚI ----------
+  const normLine = (l) => l.replace(/\s+$/, '').replace(TAG_RE, 'v#');     // bỏ khoảng trắng cuối; coi mọi nhãn vNN là như nhau (đổi version thuần túy không tính là sửa code)
+  function lineStats(oldText, newText) {
+    const lines = (t) => String(t).split('\n').map(normLine).filter((l) => l.trim() !== '');
+    const a = lines(oldText), b = lines(newText), bag = new Map();
+    a.forEach((l) => bag.set(l, (bag.get(l) || 0) + 1));
+    let added = 0;
+    b.forEach((l) => { const c = bag.get(l); if (c > 0) bag.set(l, c - 1); else added++; });
+    const removed = a.length - (b.length - added);
+    return { oldLines: a.length, newLines: b.length, added, removed, changed: Math.max(added, removed) };
+  }
+
+  // ---------- 5. PHÂN TÍCH TOÀN BỘ ----------
+  // news / old: { 'coffee.js': 'nội dung', ... }.  old có thể thiếu (chưa có mốc so sánh).
+  function analyze(news, old, fallbackCur) {
+    const scans = {}; Object.keys(news).forEach((n) => { scans[n] = scanSource(n, news[n]); });
+    const cur = detectCurrent(scans, fallbackCur);
+    const curMajor = major(cur);
+    const files = [], big = [], mismatches = []; let history = 0, tagMis = 0, stampMis = 0, totalChanged = 0, noBase = 0;
+    Object.keys(news).forEach((n) => {
+      const st = (old && typeof old[n] === 'string') ? lineStats(old[n], news[n]) : null;
+      if (!st) noBase++;
+      const f = { name: n, hasBase: !!st, oldLines: st ? st.oldLines : 0, newLines: st ? st.newLines : news[n].split('\n').length, added: st ? st.added : 0, removed: st ? st.removed : 0, changed: st ? st.changed : 0 };
+      files.push(f);
+      if (st) { totalChanged += st.changed; if (st.changed >= BIG_LINES) big.push(f); }
+      if (!cur) return;
+      const s = scans[n];
+      s.officials.forEach((o) => { if (o.ver !== cur) { mismatches.push({ file: n, line: o.line, found: o.ver, kind: 'stamp', text: o.kind }); stampMis++; } });
+      s.comments.forEach((c) => {
+        if (c.isChange) { const t = c.toks[c.toks.length - 1]; if (t.ver !== cur) { mismatches.push({ file: n, line: c.line, found: t.ver, kind: 'tag', text: c.text }); tagMis++; } return; }
+        c.toks.forEach((t) => {
+          if (t.ver === cur) return;
+          if (c.isStamp) { mismatches.push({ file: n, line: c.line, found: t.ver, kind: 'stamp', text: c.text }); stampMis++; }
+          else if (t.major >= curMajor - STALE_WINDOW) { mismatches.push({ file: n, line: c.line, found: t.ver, kind: 'tag', text: c.text }); tagMis++; }
+          else history++;
+        });
+      });
+    });
+    return { cur, files, big, mismatches, stampMis, tagMis, history, totalChanged, noBase, hasWork: totalChanged > 0 || stampMis > 0 || tagMis > 0 };
+  }
+
+  // ---------- 6. ĐỒNG BỘ VERSION ----------
+  function rewriteCommentLine(ln, cur, newVer, curMajor, syncTags) {
+    const stamp = STAMP_RE.test(ln);
+    if (CHANGELOG_RE.test(ln)) {
+      if (!syncTags && !stamp) return ln;
+      return ln.replace(CHANGELOG_RE, (m, a, b) => a + (cur || newVer) + b + newVer);
+    }
+    return ln.replace(TAG_RE, (m, mj) => ((stamp || (syncTags && parseInt(mj, 10) >= curMajor - STALE_WINDOW)) ? newVer : m));
+  }
+  function applyVersion(news, cur, newVer, opts) {
+    const syncTags = !opts || opts.syncTags !== false, curMajor = major(cur), out = {};
+    Object.keys(news).forEach((n) => {
+      const src = news[n]; let res = '', pos = 0;
+      findCommentSpans(src, modeOf(n)).forEach(([s, e]) => {
+        res += src.slice(pos, s) + src.slice(s, e).split('\n').map((ln) => rewriteCommentLine(ln, cur, newVer, curMajor, syncTags)).join('\n');
+        pos = e;
+      });
+      res += src.slice(pos);
+      OFFICIAL.forEach((o) => { if (o.exts.test(n)) { o.re.lastIndex = 0; res = res.replace(o.re, (m, a, v, c) => a + newVer + c); } });
+      if (!/GQ-VERSION\s*:/.test(res) && !/Coffee Tracking\s*\(v?\d/.test(res)) {                // file chưa có dấu version => gắn 1 dòng comment an toàn
+        if (modeOf(n) === 'js') res = '// GQ-VERSION: ' + newVer + '\n' + res;
+        else res = res.replace(/<head\b[^>]*>/i, (m) => m + '\n  <!-- GQ-VERSION: ' + newVer + ' -->');
+      }
+      out[n] = res;
+    });
+    return out;
+  }
+
+  return { FILES, BIG_LINES, STALE_WINDOW, findCommentSpans, scanSource, detectCurrent, normalizeVer, suggestNext, lineStats, analyze, applyVersion };
+})();
+  </script>
   <script>
     (function () {
       var SA = window.SuperApp;
@@ -359,6 +608,297 @@
       });
       $('logCount').textContent = SA.logRead().length + ' dòng';
     })();
+  </script>
+  <script>
+/* ===== GIAO DIỆN NÚT "UPDATE VERSION" Ở TRANG CHỦ (dùng window.GQVer ở trên + window.SuperApp) ===== */
+(function () {
+  var SA = window.SuperApp, G = window.GQVer;
+  if (!SA || !G) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = SA.escapeHTML;
+  var REPO_UPLOAD = 'https://github.com/MtuanNg1997/Check_coffee/upload/main';
+  var picked = {};          // file bạn chọn tay: { 'coffee.js': 'nội dung' }  (dùng khi mở bằng file:// vì Chrome chặn đọc file cùng thư mục)
+  var busy = false, lastOut = null;
+
+  // ---------- Mốc so sánh "code cũ" (IndexedDB: không giới hạn 5MB như LocalStorage nên không ảnh hưởng thanh dung lượng) ----------
+  function idbOpen() {
+    return new Promise(function (res, rej) {
+      try {
+        var r = indexedDB.open('gq_src_baseline', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('files', { keyPath: 'name' }); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      } catch (e) { rej(e); }
+    });
+  }
+  function baseLoad() {   // null = trình duyệt không cho dùng IndexedDB
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var rq = db.transaction('files').objectStore('files').getAll();
+        rq.onsuccess = function () { var m = {}; (rq.result || []).forEach(function (x) { m[x.name] = x.content; }); res(m); };
+        rq.onerror = function () { rej(rq.error); };
+      });
+    }).catch(function () { return null; });
+  }
+  function baseSave(map, ver) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('files', 'readwrite'), os = tx.objectStore('files');
+        Object.keys(map).forEach(function (n) { os.put({ name: n, content: map[n], ver: ver, at: Date.now() }); });
+        tx.oncomplete = function () { res(true); };
+        tx.onerror = tx.onabort = function () { rej(tx.error); };
+      });
+    }).catch(function () { return false; });
+  }
+
+  // ---------- Hộp thoại ở MỨC CAO NHẤT (cùng kiểu hộp "QUAN TRỌNG: hãy backup trước khi tắt app!") ----------
+  function topModal(o) {
+    return new Promise(function (resolve) {
+      var el = document.createElement('div');
+      el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
+      el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:14px;font-family:Inter,system-ui,sans-serif';
+      var btns = o.buttons || [{ id: 'ok', label: 'OK', primary: true }];
+      var bs = 'font:inherit;font-size:13px;font-weight:800;padding:13px 10px;border-radius:14px;cursor:pointer;';
+      var html = '<div style="background:#fff;width:100%;max-width:26rem;max-height:92vh;overflow:auto;border-radius:24px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.35);border:2px solid ' + (o.color || '#f59e0b') + '">' +
+        '<div style="display:flex;gap:12px;align-items:flex-start"><div style="flex:none;width:44px;height:44px;border-radius:14px;background:' + (o.iconBg || '#fef3c7') + ';display:flex;align-items:center;justify-content:center;font-size:22px">' + o.icon + '</div>' +
+        '<div style="min-width:0"><div style="font-size:16px;font-weight:800;color:' + (o.titleColor || '#53382C') + ';line-height:1.25">' + esc(o.title) + '</div>' +
+        '<div style="font-size:12px;line-height:1.5;color:rgba(83,56,44,.92);margin-top:6px;word-break:break-word">' + (o.html || '') + '</div></div></div>';
+      if (o.input) {
+        html += '<input id="gqTmInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(o.input.value || '') + '" style="box-sizing:border-box;width:100%;margin-top:14px;padding:12px 14px;border-radius:12px;border:2px solid #53382C;font:700 15px ui-monospace,Menlo,Consolas,monospace;color:#2D1E17;outline:none">' +
+          '<div id="gqTmErr" style="display:none;margin-top:6px;font-size:11px;font-weight:700;color:#b91c1c;line-height:1.4"></div>';
+      }
+      if (o.check) {
+        html += '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:11px;font-weight:700;color:#53382C;line-height:1.4;cursor:pointer"><input type="checkbox" id="gqTmChk"' + (o.check.on ? ' checked' : '') + ' style="margin-top:2px;width:16px;height:16px;flex:none;accent-color:#53382C"><span>' + o.check.html + '</span></label>';
+      }
+      html += '<div style="display:grid;grid-template-columns:' + (btns.length > 1 ? '1fr 1fr' : '1fr') + ';gap:10px;margin-top:16px">' + btns.map(function (b) {
+        return '<button type="button" data-id="' + esc(b.id) + '" style="' + bs + (b.primary ? 'border:0;background:' + (o.primaryBg || '#53382C') + ';color:#fff' : 'border:1px solid rgba(83,56,44,.25);background:#F1E8DF;color:#53382C') + '">' + esc(b.label) + '</button>';
+      }).join('') + '</div></div>';
+      el.innerHTML = html;
+      var prevFocus = document.activeElement;
+      document.body.appendChild(el);
+      var inp = el.querySelector('#gqTmInput'), errEl = el.querySelector('#gqTmErr'), chk = el.querySelector('#gqTmChk');
+      function close(id) {
+        document.removeEventListener('keydown', onKey, true);
+        el.remove();
+        try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {}
+        resolve({ id: id, value: inp ? inp.value : '', checked: chk ? chk.checked : false });
+      }
+      function tryPrimary(id) {
+        if (inp && o.validate) {
+          var msg = o.validate(inp.value);
+          if (msg) { errEl.textContent = msg; errEl.style.display = 'block'; inp.focus(); return; }
+        }
+        close(id);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close('cancel'); }
+        else if (e.key === 'Enter' && inp && document.activeElement === inp) { e.preventDefault(); var p = btns.filter(function (b) { return b.primary; })[0]; if (p) tryPrimary(p.id); }
+      }
+      document.addEventListener('keydown', onKey, true);
+      Array.prototype.forEach.call(el.querySelectorAll('button[data-id]'), function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-id'), meta = btns.filter(function (x) { return x.id === id; })[0] || {};
+          if (meta.primary) tryPrimary(id); else close(id);
+        });
+      });
+      if (inp) { inp.focus(); inp.select(); } else { var f = el.querySelector('button[data-id]:last-child'); if (f) f.focus(); }
+    });
+  }
+
+  // ---------- Đọc source: file bạn chọn tay ưu tiên, nếu không có thì đọc trực tiếp từ web (GitHub Pages / Live Server) ----------
+  function canon(name) {
+    var n = String(name || '').toLowerCase().replace(/\s*\(\d+\)(?=\.[a-z]+$)/, '');
+    return G.FILES.indexOf(n) >= 0 ? n : '';
+  }
+  function readFile(f) {
+    return new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(String(r.result || '')); }; r.onerror = function () { res(null); }; r.readAsText(f, 'utf-8'); });
+  }
+  function fetchLive() {
+    var live = {};
+    if (!/^https?:$/.test(location.protocol)) return Promise.resolve(live);   // file:// bị Chrome chặn đọc file cùng thư mục
+    return Promise.all(G.FILES.map(function (n) {
+      return fetch('./' + n + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) { if (t != null) live[n] = t; }, function () {});
+    })).then(function () { return live; });
+  }
+  function renderPicked() {
+    var ks = Object.keys(picked), box = $('verFileList');
+    box.innerHTML = ks.length
+      ? ks.map(function (n) { return '<span class="local-tag active">✓ ' + esc(n) + '</span>'; }).join('')
+      : '<span style="font-size:11px;color:rgba(83,56,44,.7)">Chưa chọn file nào. Mở qua GitHub Pages/Live Server thì app tự đọc; mở trực tiếp từ ổ đĩa (file://) thì bấm "📂 Chọn file nguồn" rồi chọn các file .html/.js (bôi đen tất cả cho nhanh).</span>';
+  }
+
+  // ---------- Kiểm tra ----------
+  function check() {
+    return Promise.all([fetchLive(), baseLoad()]).then(function (r) {
+      var live = r[0], base = r[1];
+      var news = {}, old = {}, nPick = 0, nLive = 0;
+      G.FILES.forEach(function (n) {
+        if (typeof picked[n] === 'string') { news[n] = picked[n]; nPick++; }
+        else if (typeof live[n] === 'string') { news[n] = live[n]; nLive++; }
+        if (!(n in news)) return;
+        if (base && typeof base[n] === 'string') old[n] = base[n];
+        else if (typeof picked[n] === 'string' && typeof live[n] === 'string') old[n] = live[n];   // chưa có mốc: so với bản đang chạy trên web
+      });
+      var names = Object.keys(news);
+      if (!names.length) {
+        return topModal({
+          icon: '⚠️', title: 'Không đọc được file nguồn',
+          html: 'Khi mở trang trực tiếp từ ổ đĩa (<code>file://</code>) Chrome không cho đọc các file cùng thư mục.<br>Hãy bấm <b>📂 Chọn file nguồn</b> rồi chọn các file <code>.html / .js</code> của 3 app (hoặc mở app qua link GitHub Pages / Live Server).',
+          buttons: [{ id: 'ok', label: 'Đã hiểu', primary: true }]
+        }).then(function () { return null; });
+      }
+      var fallbackCur = ($('srcVerBadge') || {}).textContent || '';
+      var rep = G.analyze(news, old, fallbackCur.trim());
+      var seed = {};
+      names.forEach(function (n) { if (!(base && typeof base[n] === 'string')) seed[n] = (typeof old[n] === 'string') ? old[n] : news[n]; });
+      var p = Object.keys(seed).length ? baseSave(seed, rep.cur) : Promise.resolve(true);
+      return p.then(function (saved) { return { rep: rep, news: news, nPick: nPick, nLive: nLive, seeded: Object.keys(seed).length, baseOk: base !== null && saved !== false }; });
+    });
+  }
+
+  function renderReport(r) {
+    var rep = r.rep, h = '';
+    h += '<div class="ver-line">Phiên bản hiện tại: <b>' + esc(rep.cur || '—') + '</b> • Đã đọc <b>' + rep.files.length + '/' + G.FILES.length + '</b> file (' + r.nPick + ' từ file bạn chọn, ' + r.nLive + ' từ web)</div>';
+    if (!rep.hasWork) {
+      h += '<div class="ver-ok">✅ Hiện tại là version mới nhất: không có dòng code nào thay đổi và mọi dấu/comment version đã đồng nhất.</div>';
+    } else {
+      h += '<div class="ver-warn">' +
+        (rep.totalChanged > 0 ? '• Code thay đổi so với bản cũ: <b>' + rep.totalChanged + '</b> dòng (' + rep.files.filter(function (f) { return f.changed > 0; }).length + ' file)<br>' : '') +
+        (rep.stampMis + rep.tagMis > 0 ? '• Version không đồng nhất: <b>' + rep.stampMis + '</b> dấu version + <b>' + rep.tagMis + '</b> comment (đang là ' + esc(rep.cur || '?') + ')<br>' : '') +
+        '</div>';
+      var chg = rep.files.filter(function (f) { return f.changed > 0; });
+      if (chg.length) {
+        h += '<table class="ver-tbl"><tr><th>File</th><th>Dòng cũ → mới</th><th>+ / −</th></tr>' + chg.map(function (f) {
+          return '<tr' + (f.changed >= G.BIG_LINES ? ' class="big"' : '') + '><td>' + esc(f.name) + '</td><td>' + f.oldLines + ' → ' + f.newLines + '</td><td>+' + f.added + ' / −' + f.removed + '</td></tr>';
+        }).join('') + '</table>';
+      }
+      if (rep.mismatches.length) {
+        h += '<div class="ver-mis">' + rep.mismatches.slice(0, 8).map(function (m) {
+          return '<div>' + esc(m.file) + ':' + m.line + ' — <b>' + esc(m.found) + '</b> <span>' + esc(m.text) + '</span></div>';
+        }).join('') + (rep.mismatches.length > 8 ? '<div>… và ' + (rep.mismatches.length - 8) + ' dòng khác</div>' : '') + '</div>';
+      }
+    }
+    if (rep.history > 0) h += '<div class="ver-note">ℹ️ Có ' + rep.history + ' comment ghi nhãn version rất cũ (cách đây hơn ' + G.STALE_WINDOW + ' bản) — coi là ghi chú lịch sử nên giữ nguyên.</div>';
+    if (r.seeded) h += '<div class="ver-note">ℹ️ ' + (r.baseOk ? 'Đã ghi mốc so sánh lần đầu cho ' + r.seeded + ' file (lần kiểm tra sau sẽ so với mốc này).' : 'Trình duyệt không cho lưu mốc so sánh (IndexedDB) nên chưa so được số dòng thay đổi.') + '</div>';
+    $('verReport').innerHTML = h;
+  }
+
+  function lockUpdate(on, ver) {
+    var b = $('btnVerUpdate');
+    b.disabled = !!on;
+    b.textContent = on ? '🔒 Đã là version mới nhất (' + ver + ')' : '⚡ Update Version & Xuất file';
+  }
+
+  function download(name, text) {
+    SA.download(name, text, /\.html?$/i.test(name) ? 'text/html;charset=utf-8' : 'application/javascript;charset=utf-8');
+  }
+  function renderOut(out, names, ver) {
+    lastOut = out;
+    $('verOut').innerHTML = '<div class="ver-ok">🚀 Đã xuất <b>' + names.length + '</b> file bản <b>' + esc(ver) + '</b>. Chép đè các file này vào thư mục / GitHub (nếu trình duyệt hỏi "tải nhiều file" hãy bấm Cho phép).</div>' +
+      '<div class="ver-dl">' + names.map(function (n) { return '<button type="button" class="btn" data-dl="' + esc(n) + '">⬇ ' + esc(n) + '</button>'; }).join('') + '</div>';
+  }
+
+  // ---------- Nút chính ----------
+  function onUpdate(dryRun) {
+    if (busy) return Promise.resolve();
+    busy = true;
+    $('verReport').innerHTML = '<div class="ver-line">⏳ Đang đọc file nguồn và so sánh…</div>';
+    var chain = check().then(function (r) {
+      if (!r) { $('verReport').innerHTML = ''; return; }
+      var rep = r.rep;
+      renderReport(r);
+      SA.log('info', 'VERSION', (dryRun ? 'Kiểm tra' : 'Bấm Update') + ' version', 'cur=' + rep.cur + ' dong=' + rep.totalChanged + ' lech=' + (rep.stampMis + rep.tagMis) + ' file=' + rep.files.length);
+      if (!rep.hasWork) {
+        lockUpdate(true, rep.cur);
+        return topModal({ icon: '✅', iconBg: '#dcfce7', color: '#16a34a', title: 'Hiện tại là version mới nhất', html: 'Không phát hiện thay đổi nào trong code (coffee, food, news…) và mọi dấu/comment version đã đồng nhất (<b>' + esc(rep.cur || '') + '</b>), nên chưa cần update.' });
+      }
+      lockUpdate(false);
+      var step = Promise.resolve({ id: 'go' });
+      if (rep.big.length) {
+        step = topModal({
+          icon: '🚨', iconBg: '#fee2e2', color: '#ef4444', titleColor: '#b91c1c', primaryBg: '#dc2626',
+          title: 'THAY ĐỔI LỚN TRONG FILE NGUỒN',
+          html: '<b>File nguồn của bạn đã có thay đổi hơn ' + G.BIG_LINES + ' dòng code, xin hãy update lên version mới.</b><br><br>' +
+            rep.big.map(function (f) { return '• ' + esc(f.name) + ': <b>' + f.changed + '</b> dòng (+' + f.added + ' / −' + f.removed + ')'; }).join('<br>'),
+          buttons: dryRun ? [{ id: 'ok', label: 'Đã hiểu', primary: true }] : [{ id: 'later', label: 'Để sau' }, { id: 'go', label: 'Nhập version & Update', primary: true }]
+        });
+      }
+      return step.then(function (a) {
+        if (dryRun) { if (!rep.big.length) SA.toast('Có thay đổi — bấm "⚡ Update Version & Xuất file" để đồng bộ version'); return; }
+        if (a.id !== 'go') return;
+        var sug = G.suggestNext(rep.cur);
+        return topModal({
+          icon: '🔖', title: 'Cập nhật Version',
+          html: 'Bạn đang cập nhật nhanh từ phiên bản <b>' + esc(rep.cur || '—') + '</b>.<br>Nhập tên Version mới (gợi ý: <b>' + esc(sug) + '</b>):',
+          input: { value: sug },
+          check: { on: true, html: 'Đồng bộ luôn các comment ghi chú version lệch (vd. <code>(v64)</code>, <code>[NÂNG CẤP v65]</code>) lên version mới. Comment cũ hơn ' + G.STALE_WINDOW + ' bản được giữ nguyên.' },
+          buttons: [{ id: 'cancel', label: 'Huỷ' }, { id: 'ok', label: 'OK', primary: true }],
+          validate: function (v) {
+            var nv = G.normalizeVer(v);
+            if (!nv) return 'Tên Version chưa hợp lệ. Ví dụ đúng: v66, v66.1';
+            if (nv === rep.cur && rep.mismatches.length === 0) return 'Version mới đang trùng version hiện tại (' + rep.cur + '). Hãy nhập version khác, gợi ý: ' + sug;
+            return '';
+          }
+        }).then(function (ans) {
+          if (ans.id !== 'ok') return;
+          var ver = G.normalizeVer(ans.value);
+          var out = G.applyVersion(r.news, rep.cur, ver, { syncTags: ans.checked });
+          var names = Object.keys(out).filter(function (n) { return out[n] !== r.news[n]; });
+          if (!names.length) return topModal({ icon: 'ℹ️', title: 'Không có gì để xuất', html: 'Tất cả file đã mang đúng version <b>' + esc(ver) + '</b>.' });
+          names.forEach(function (n, i) { setTimeout(function () { download(n, out[n]); }, i * 350); });
+          renderOut(out, names, ver);
+          SA.log('info', 'VERSION', 'Update & xuất version mới', 'old=' + rep.cur + ' new=' + ver + ' file=' + names.join(','));
+          return baseSave(out, ver).then(function () {
+            $('srcVerBadge').textContent = ver;
+            picked = {}; renderPicked();
+            $('verReport').innerHTML = '';
+            lockUpdate(false);
+            SA.toast('🚀 Đã xuất ' + names.length + ' file bản ' + ver + '! Hãy chép đè lên GitHub.');
+          });
+        });
+      });
+    });
+    return chain.catch(function (e) {
+      SA.log('error', 'VERSION', 'Lỗi khi kiểm tra/update version', String(e && e.message || e));
+      $('verReport').innerHTML = '<div class="ver-warn">⚠️ Lỗi: ' + esc(String(e && e.message || e)) + '</div>';
+    }).then(function () { busy = false; });
+  }
+
+  // ---------- Gắn sự kiện ----------
+  $('verFiles').addEventListener('change', function () {
+    var list = Array.prototype.slice.call(this.files || []), self = this, skipped = 0;
+    Promise.all(list.map(function (f) {
+      var n = canon(f.name);
+      if (!n) { skipped++; return null; }
+      return readFile(f).then(function (t) { if (t != null) picked[n] = t; });
+    })).then(function () {
+      renderPicked(); lockUpdate(false);
+      if (skipped) SA.toast('Bỏ qua ' + skipped + ' file không thuộc bộ source của 3 app');
+      self.value = '';
+    });
+  });
+  $('btnVerCheck').addEventListener('click', function () { onUpdate(true); });
+  $('btnVerUpdate').addEventListener('click', function () { onUpdate(false); });
+  $('btnVerRebase').addEventListener('click', function () {
+    if (busy) return;
+    topModal({
+      icon: '♻️', title: 'Đặt lại mốc so sánh?', html: 'Lấy các file đang chọn (hoặc đang chạy trên web) làm <b>"code cũ"</b> để so sánh từ lần kiểm tra sau. Dùng khi bạn đã chép đè file lên GitHub xong hoặc muốn tính lại số dòng thay đổi từ đầu.',
+      buttons: [{ id: 'cancel', label: 'Huỷ' }, { id: 'ok', label: 'Đặt lại mốc', primary: true }]
+    }).then(function (a) {
+      if (a.id !== 'ok') return;
+      return fetchLive().then(function (live) {
+        var map = {}; G.FILES.forEach(function (n) { if (typeof picked[n] === 'string') map[n] = picked[n]; else if (typeof live[n] === 'string') map[n] = live[n]; });
+        if (!Object.keys(map).length) { SA.toast('Chưa có file nào để làm mốc — hãy bấm "📂 Chọn file nguồn" trước'); return; }
+        return baseSave(map, ($('srcVerBadge').textContent || '').trim()).then(function (ok) { SA.toast(ok ? '♻️ Đã đặt mốc so sánh (' + Object.keys(map).length + ' file)' : '⚠️ Trình duyệt không cho lưu mốc so sánh'); lockUpdate(false); });
+      });
+    });
+  });
+  $('verOut').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-dl]') : null;
+    if (b && lastOut && typeof lastOut[b.getAttribute('data-dl')] === 'string') download(b.getAttribute('data-dl'), lastOut[b.getAttribute('data-dl')]);
+  });
+  renderPicked();
+})();
   </script>
 </body>
 </html>
