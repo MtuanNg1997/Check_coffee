@@ -1378,24 +1378,26 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       if (m) m.classList.add('hidden');
     }
     function confirmCoffeeResetTemp() {
+      const keepCoffeeGroups = !!(document.getElementById('coffeeResetKeepGroups') || {}).checked;
       opsLog('warn', 'RESET-TEMP', 'Dọn bộ nhớ tạm Coffee Tracking & nhận dữ liệu mới từ GitHub',
-        `custom=${(state.customStores || []).length} hidden=${(state.hiddenDefaultStoreIds || []).length}`);
-      [STORAGE_KEYS.CUSTOM_STORES, STORAGE_KEYS.HIDDEN_DEFAULT_STORES, STORAGE_KEYS.DELETED_IDS,
-       STORAGE_KEYS.NAME_OVERRIDES, STORAGE_KEYS.BRAND_OVERRIDES, STORAGE_KEYS.SIZE_OVERRIDES, STORAGE_KEYS.SOCKET_OVERRIDES,
-       STORAGE_KEYS.AREA_OVERRIDES, STORAGE_KEYS.COORD_OVERRIDES, STORAGE_KEYS.ADDRESS_OVERRIDES, STORAGE_KEYS.CUSTOM_GROUPS
-      ].forEach(k => { try { window.localStorage.removeItem(k); } catch (e) {} });
-      // Làm rỗng luôn dữ liệu trong bộ nhớ để không bị ghi ngược lại xuống localStorage trước khi tải lại trang
+        `custom=${(state.customStores || []).length} hidden=${(state.hiddenDefaultStoreIds || []).length} keepGroups=${keepCoffeeGroups}`);
+      const resetKeys = [STORAGE_KEYS.CUSTOM_STORES, STORAGE_KEYS.HIDDEN_DEFAULT_STORES, STORAGE_KEYS.DELETED_IDS,
+       STORAGE_KEYS.NAME_OVERRIDES, STORAGE_KEYS.SIZE_OVERRIDES, STORAGE_KEYS.SOCKET_OVERRIDES,
+       STORAGE_KEYS.AREA_OVERRIDES, STORAGE_KEYS.COORD_OVERRIDES, STORAGE_KEYS.ADDRESS_OVERRIDES];
+      if (!keepCoffeeGroups) resetKeys.push(STORAGE_KEYS.BRAND_OVERRIDES, STORAGE_KEYS.CUSTOM_GROUPS);
+      resetKeys.forEach(k => { try { window.localStorage.removeItem(k); } catch (e) {} });
+      // Làm rỗng dữ liệu tạm trong bộ nhớ; nhóm và tên thương hiệu tự tạo được giữ nếu checkbox đang tích.
       state.customStores = [];
       state.hiddenDefaultStoreIds = [];
       state.deletedIds = {};
       state.nameOverrides = {};
-      state.brandOverrides = {};
+      if (!keepCoffeeGroups) state.brandOverrides = {};
       state.sizeOverrides = {};
       state.socketOverrides = {};
       state.areaOverrides = {};
       state.coordOverrides = {};
       state.addressOverrides = {};
-      state.customGroups = [];
+      if (!keepCoffeeGroups) state.customGroups = [];
       state.exitBackupReminder = false; // chỉ trong bộ nhớ (không lưu): tải lại trang không bị hỏi "rời trang?"
       closeCoffeeResetTempModal();
       showToast('🔄 Đã dọn bộ nhớ tạm! Đang tải lại dữ liệu mới từ GitHub...');
