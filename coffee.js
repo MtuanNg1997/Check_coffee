@@ -565,6 +565,7 @@ let state = {
       sizeFilter: 'all',
       crowdFilter: 'all',
       visitedFilter: false,
+      observedFilter: false, // Lọc quán đã học từ quan sát ngoại quan thực tế
       currentStorePage: 1,
       pinnedStoreIds: [],
       // [MỚI] Lưu danh sách tên thương hiệu đã ghim & từ khóa đang gõ ở ô search thương hiệu
@@ -949,6 +950,23 @@ let state = {
       safeSaveJSON(STORAGE_KEYS.VISIT_STATS, state.visitStats);
     }
 
+    // Số lần quán đã được học từ quan sát ngoại quan (bản ghi thô gần nhất + dữ liệu tổng hợp). Không liên quan check-in.
+    function getStoreObservedCount(storeId) {
+      const rawN = (Array.isArray(state.crowdObservations) ? state.crowdObservations : []).filter(o => o && o.storeId === storeId).length;
+      const sumN = Number(state.crowdObsSummary && state.crowdObsSummary[storeId] && state.crowdObsSummary[storeId].total) || 0;
+      return rawN + sumN;
+    }
+
+    function getStoreLastObservedMs(storeId) {
+      let last = Number(state.crowdObsSummary && state.crowdObsSummary[storeId] && state.crowdObsSummary[storeId].last) || 0;
+      for (const o of (Array.isArray(state.crowdObservations) ? state.crowdObservations : [])) {
+        if (!o || o.storeId !== storeId) continue;
+        const ms = Number(o.observedAtMs || o.checkinAtMs) || 0;
+        if (ms > last) last = ms;
+      }
+      return last;
+    }
+
     function getStoreVisitCount(storeId) {
       if (state.visitBadgeMode === '30days') {
         return state.journal.filter(j => j.storeId === storeId).length;
@@ -977,6 +995,12 @@ let state = {
     function toggleVisitedFilter() {
       resetStorePage();
       state.visitedFilter = !state.visitedFilter;
+      renderStoreList();
+    }
+
+    function toggleObservedFilter() {
+      resetStorePage();
+      state.observedFilter = !state.observedFilter;
       renderStoreList();
     }
 
@@ -3718,7 +3742,7 @@ function updateHeaderGpsBadge() {
     let pendingRestore = null;
     function saveSessionSnapshot() {
       try {
-        window.localStorage.setItem('ct_session_v1', JSON.stringify({ t: Date.now(), loc: state.userLocation, sort: state.sortByDistance, brand: state.selectedBrand, group: state.selectedGroupId, sub: state.selectedSubBrandKey, page: state.currentStorePage, tab: state.activeTab, crowd: state.crowdFilter, visited: !!state.visitedFilter, y: Math.round(window.scrollY || 0) }));
+        window.localStorage.setItem('ct_session_v1', JSON.stringify({ t: Date.now(), loc: state.userLocation, sort: state.sortByDistance, brand: state.selectedBrand, group: state.selectedGroupId, sub: state.selectedSubBrandKey, page: state.currentStorePage, tab: state.activeTab, crowd: state.crowdFilter, visited: !!state.visitedFilter, observed: !!state.observedFilter, y: Math.round(window.scrollY || 0) }));
       } catch (e) {}
     }
     function restoreSessionSnapshot() {
@@ -3731,6 +3755,7 @@ function updateHeaderGpsBadge() {
         else if (snap.brand) state.selectedBrand = snap.brand;
         if (['all', 'quiet', 'moderate', 'busy', 'pinned'].includes(snap.crowd)) state.crowdFilter = snap.crowd;
         state.visitedFilter = snap.visited === true;
+        state.observedFilter = snap.observed === true;
         state.currentStorePage = Math.max(1, snap.page || 1);
         pendingRestore = { tab: snap.tab, y: snap.y };
         opsLog('info', 'PHIEN', 'Khôi phục phiên sau khi tải lại', `tuoi=${Math.round((Date.now() - snap.t) / 1000)}s vitri=${fresh && snap.loc ? 'co' : 'khong'} trang=${snap.page} tab=${snap.tab}`);
@@ -6378,16 +6403,18 @@ function classifyStoreCluster(store) {
         });
       }
 
-      const crowdCounts = { quiet: 0, moderate: 0, busy: 0, pinned: 0, visited: 0 };
-      stores.forEach(s => { if (crowdCounts[s.crowdInfo.status] !== undefined) crowdCounts[s.crowdInfo.status]++; if (isPinned(s.id)) crowdCounts.pinned++; if (getStoreVisitCount(s.id) > 0) crowdCounts.visited++; });
+      const crowdCounts = { quiet: 0, moderate: 0, busy: 0, pinned: 0, visited: 0, observed: 0 };
+      stores.forEach(s => { if (crowdCounts[s.crowdInfo.status] !== undefined) crowdCounts[s.crowdInfo.status]++; if (isPinned(s.id)) crowdCounts.pinned++; if (getStoreVisitCount(s.id) > 0) crowdCounts.visited++; if (getStoreObservedCount(s.id) > 0) crowdCounts.observed++; });
       renderCrowdStatusChips(crowdCounts);
 
       if (state.crowdFilter === 'pinned') stores = stores.filter(s => isPinned(s.id));
       else if (state.crowdFilter !== 'all') stores = stores.filter(s => s.crowdInfo.status === state.crowdFilter);
       // Lọc "Đã đi": giao với nhóm/thương hiệu/ổ cắm/quy mô/tìm kiếm đang chọn, quán check-in gần nhất lên trước
       if (state.visitedFilter) stores = stores.filter(s => getStoreVisitCount(s.id) > 0);
+      // Lọc "Đã quan sát": quán đã học từ quan sát ngoại quan thực tế, quán quan sát gần nhất lên trước
+      if (state.observedFilter) stores = stores.filter(s => getStoreObservedCount(s.id) > 0);
       // Luôn giữ quán đã ghim lên đầu trang
-      stores.sort((a, b) => (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0) || (state.visitedFilter ? getStoreLastSeenMs(b.id) - getStoreLastSeenMs(a.id) : 0));
+      stores.sort((a, b) => (isPinned(b.id) ? 1 : 0) - (isPinned(a.id) ? 1 : 0) || (state.visitedFilter ? getStoreLastSeenMs(b.id) - getStoreLastSeenMs(a.id) : 0) || (state.observedFilter && !state.visitedFilter ? getStoreLastObservedMs(b.id) - getStoreLastObservedMs(a.id) : 0));
 
       if (state.mixMode && state.mixedOrderMap && Object.keys(state.mixedOrderMap).length > 0) {
         stores.sort((a, b) => {
@@ -6443,7 +6470,7 @@ function classifyStoreCluster(store) {
       document.getElementById('resultCount').textContent = filteredStoreCount === totalAllCount ? `Tổng ${totalAllCount} quán` : `${filteredStoreCount} / ${totalAllCount} quán`;
 
       if (stores.length === 0) {
-        container.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center border border-hl-brown/10 space-y-2.5"><p class="text-sm font-bold text-hl-brown">${state.crowdFilter === 'pinned' ? 'Chưa có quán nào được ghim ⭐ trong bộ lọc này' : (state.visitedFilter ? 'Chưa có quán nào đã check-in trong bộ lọc này' : 'Không tìm thấy quán phù hợp bộ lọc')}</p><button onclick="resetAllFilters()" class="bg-hl-red text-white text-xs font-bold px-4 py-2 rounded-xl">Đặt lại bộ lọc</button></div>`;
+        container.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center border border-hl-brown/10 space-y-2.5"><p class="text-sm font-bold text-hl-brown">${state.crowdFilter === 'pinned' ? 'Chưa có quán nào được ghim ⭐ trong bộ lọc này' : (state.visitedFilter ? 'Chưa có quán nào đã check-in trong bộ lọc này' : (state.observedFilter ? 'Chưa có quán nào đã quan sát ngoại quan trong bộ lọc này' : 'Không tìm thấy quán phù hợp bộ lọc'))}</p><button onclick="resetAllFilters()" class="bg-hl-red text-white text-xs font-bold px-4 py-2 rounded-xl">Đặt lại bộ lọc</button></div>`;
         return;
       }
 
@@ -7768,10 +7795,12 @@ function buildShopeeFoodUrl(store) {
       const pinChip = `<button type="button" onclick="setCrowdFilter('pinned')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-all ${pinActive ? 'bg-yellow-400 text-yellow-950 border-yellow-600 ring-2 ring-yellow-300' : 'bg-yellow-50 text-yellow-900 border-yellow-300'}"><span>Ghim ⭐</span><span class="min-w-[18px] text-center px-1 rounded-full text-[10px] font-extrabold ${pinActive ? 'bg-white/60' : 'bg-white/80'}">${safeCounts.pinned || 0}</span></button>`;
       const visitedActive = !!state.visitedFilter;
       const visitedChip = `<button type="button" onclick="toggleVisitedFilter()" title="Chỉ hiện quán đã check-in (kèm last seen) trong nhóm đang chọn" class="text-[11px] font-bold px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-all ${visitedActive ? 'bg-purple-600 text-white border-purple-800 ring-2 ring-purple-300' : 'bg-purple-50 text-purple-900 border-purple-300'}"><span>✓ Đã đi</span><span class="min-w-[18px] text-center px-1 rounded-full text-[10px] font-extrabold ${visitedActive ? 'bg-white/25 text-white' : 'bg-white/80'}">${safeCounts.visited || 0}</span></button>`;
+      const observedActive = !!state.observedFilter;
+      const observedChip = `<button type="button" onclick="toggleObservedFilter()" title="Chỉ hiện quán đã học từ quan sát ngoại quan thực tế (không phải check-in) trong nhóm đang chọn" class="text-[11px] font-bold px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-all ${observedActive ? 'bg-teal-600 text-white border-teal-800 ring-2 ring-teal-300' : 'bg-teal-50 text-teal-900 border-teal-300'}"><span>👀 Đã quan sát</span><span class="min-w-[18px] text-center px-1 rounded-full text-[10px] font-extrabold ${observedActive ? 'bg-white/25 text-white' : 'bg-white/80'}">${safeCounts.observed || 0}</span></button>`;
       container.innerHTML = CROWD_STATUS_CHIPS.map(ch => {
         const isActive = state.crowdFilter === ch.key;
         return `<button type="button" onclick="setCrowdFilter('${ch.key}')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-full border flex items-center gap-1.5 transition-all ${isActive ? ch.active : ch.idle}"><i class="w-2 h-2 rounded-full ${isActive ? 'bg-white' : ch.dot}"></i><span>${ch.label}</span><span class="min-w-[18px] text-center px-1 rounded-full text-[10px] font-extrabold ${isActive ? 'bg-white/25 text-white' : 'bg-white/80'}">${safeCounts[ch.key] || 0}</span></button>`;
-      }).join('') + pinChip + visitedChip;
+      }).join('') + pinChip + visitedChip + observedChip;
     }
 
     // ==================== GHIM ⭐ ====================
@@ -7802,7 +7831,7 @@ function buildShopeeFoodUrl(store) {
     function setSimulatedHour(hourVal) { resetStorePage(); state.simulatedHour = hourVal; renderTimeSimulatorChips(); renderStoreList(); }
     function handleSearchInput(val) { resetStorePage(); state.searchQuery = val; document.getElementById('btnClearSearch').classList.toggle('hidden', !val); renderStoreList(); }
     function clearSearch() { resetStorePage(); state.searchQuery = ''; document.getElementById('searchInput').value = ''; document.getElementById('btnClearSearch').classList.add('hidden'); renderStoreList(); }
-    function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.visitedFilter = false; state.simulatedHour = null; state.crowdWeather = 'normal'; state.crowdFlashSale = false; state.crowdNewTrend = false; state.mixMode = false; state.mixedOrderMap = {}; updateMixButtonUi(); clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
+    function resetAllFilters() { resetStorePage(); state.selectedBrand = 'all'; state.selectedGroupId = null; state.selectedSubBrandKey = null; state.deleteGroupDismissedForBrand = null; state.socketFilter = 'all'; state.sizeFilter = 'all'; state.crowdFilter = 'all'; state.visitedFilter = false; state.observedFilter = false; state.simulatedHour = null; state.crowdWeather = 'normal'; state.crowdFlashSale = false; state.crowdNewTrend = false; state.mixMode = false; state.mixedOrderMap = {}; updateMixButtonUi(); clearSearch(); renderBrandChips(); toggleFilter('socket', 'all'); toggleSizeFilter('all'); renderTimeSimulatorChips(); renderStoreList(); }
     function closeModal(modalId) { document.getElementById(modalId).classList.add('hidden'); if (modalId === 'overwriteCoordsModal') { try { owAwaitingMapsStoreId = null; } catch (e) {} } }
     function updateJournalBadge() { const badge = document.getElementById('journalBadge'); badge.textContent = state.journal.length; badge.classList.toggle('hidden', state.journal.length === 0); }
     function escapeHTML(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
