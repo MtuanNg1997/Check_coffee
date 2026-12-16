@@ -1,4 +1,4 @@
-// GQ-VERSION: v65
+// GQ-VERSION: v66
 // ============================================================================================
 // data-news.js — DỮ LIỆU MẶC ĐỊNH CỦA APP "BÁO CHÍ TIN TỨC"
 // Tách riêng từ data.js để giảm tải & cho phép xuất chép đè độc lập lên GitHub.

@@ -1,4 +1,4 @@
-// GQ-VERSION: v65
+// GQ-VERSION: v66
 // ============================================================================================
 // data-food.js — DỮ LIỆU MẶC ĐỊNH CỦA APP "ĐỒ ĂN NGON"
 // Tách riêng từ data.js để giảm tải & cho phép xuất chép đè độc lập lên GitHub.

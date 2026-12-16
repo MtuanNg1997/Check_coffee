@@ -1,4 +1,4 @@
-// GQ-VERSION: v65
+// GQ-VERSION: v66
 // ============================================================================================
 // shared-core.js  —  "CẦU NỐI" CHUNG CỦA 3 APP (Coffee Tracking • Báo chí tin tức • Đồ ăn ngon)
 // --------------------------------------------------------------------------------------------
@@ -159,7 +159,7 @@
     });
   }
 
-  // ---------- 4b. SAO LƯU / KHÔI PHỤC RIÊNG TỪNG APP (v65) ----------
+  // ---------- 4b. SAO LƯU / KHÔI PHỤC RIÊNG TỪNG APP (v66) ----------
   // Mỗi app (coffee / food / news) có file sao lưu RIÊNG, độc lập với "Sao lưu chung cả 3 app" ở Trang chủ (exportAll / importAll giữ nguyên).
   // - Xuất: file backup-goc-quen-<app>-<ngày giờ>.js (nội dung là JSON gói trong 1 dòng gán biến, mở bằng trình soạn thảo vẫn đọc được).
   // - Khôi phục: nhận file .js / .json / .txt của đúng app đó; cũng nhận luôn file Sao lưu chung (chỉ lấy phần dữ liệu của app này).

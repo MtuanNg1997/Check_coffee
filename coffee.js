@@ -1,6 +1,6 @@
 // ============================================================
-// Coffee Tracking (v65) - Toàn bộ logic ứng dụng & Chẩn đoán mật độ đa nhân tố
-// Cập nhật từ coffee-tracking-v61-github (v65)
+// Coffee Tracking (v66) - Toàn bộ logic ứng dụng & Chẩn đoán mật độ đa nhân tố
+// Cập nhật từ coffee-tracking-v61-github (v66)
 // ============================================================
 
 /* ===== DIAGNOSTIC LOG / ERROR RECORDER v42 =====
@@ -10,7 +10,7 @@
        - Hỗ trợ copy 1 chạm, tải file .txt hoặc .json đầy đủ context để chẩn đoán lỗi nhanh nhất. */
     const OPS_LOG_KEY = 'ct_ops_log_v1';
     const OPS_LOG_MAX = 300;
-    const DIAG_VERSION_TAG = 'coffee-tracking-github [v65]';
+    const DIAG_VERSION_TAG = 'coffee-tracking-github [v66]';
     const DIAG_SESSION_ID = 'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
     const DIAG_STARTED_AT_MS = Date.now();
 
@@ -213,7 +213,7 @@
       };
     }
 
-    // ==================== (v65) LOG GIAO DIỆN: kiểm tra DOM/ID/tràn khung/modal/tài nguyên lỗi ====================
+    // ==================== (v66) LOG GIAO DIỆN: kiểm tra DOM/ID/tràn khung/modal/tài nguyên lỗi ====================
     const UI_CRITICAL_IDS = [
       'detailModal', 'checkinModal', 'opsLogPage', 'opsLogList', 'appVersionBadge', 'searchInput',
       'modalCrowdClusterBadge', 'modalChartDayType', 'modalChartDayTabs', 'modalCrowdStatusBadge',
@@ -621,7 +621,7 @@ let state = {
       exitBackupReminder: true,
       activeModalStoreId: null,
       modalChartDayType: 'weekday',
-      modalChartDayIdx: 0, // v65: 0=T2 ... 6=CN (biểu đồ 7 ngày)
+      modalChartDayIdx: 0, // v66: 0=T2 ... 6=CN (biểu đồ 7 ngày)
       manualSizeOverrideInAddModal: false
     };
 
@@ -1088,7 +1088,7 @@ let state = {
       return cleanTokens.slice(0, takeCount).map(tok => titleCaseWord(tok)).join(' ') || 'Khác';
     }
 // =========================================================================
-    // [NÂNG CẤP v65] BỘ MÁY TỰ ĐỘNG CHUẨN HÓA MẶT BẰNG & QUY MÔ CHO TOÀN BỘ 137 QUÁN
+    // [NÂNG CẤP v66] BỘ MÁY TỰ ĐỘNG CHUẨN HÓA MẶT BẰNG & QUY MÔ CHO TOÀN BỘ 137 QUÁN
     // - Tự quét tên quán, địa chỉ, khu vực, ghi chú ổ cắm để phân loại chuẩn thực địa.
     // - Tự động áp dụng cho cả 137 quán (trừ những quán bạn đã bấm "Sửa quy mô" bằng tay).
     // =========================================================================
@@ -1578,7 +1578,7 @@ if (typeSelect && inferred.storeType && !state.manualTypeOverrideInAddModal) {
       if (!s || typeof s.lat !== 'number' || typeof s.lng !== 'number' || !isFinite(s.lat) || !isFinite(s.lng)) return false;
       return !(Math.abs(s.lat - PLACEHOLDER_LAT) < 1e-6 && Math.abs(s.lng - PLACEHOLDER_LNG) < 1e-6);
     }
-    const APP_VERSION = 'v65';
+    const APP_VERSION = 'v66';
 
     // ==================== v56: NGUỒN CHUẨN = NÚT "MỞ MAPS" ====================
     // Mở Maps tìm theo TÊN + ĐỊA CHỈ nên luôn ra đúng quán. Map Live & Biểu đồ giờ phải dùng đúng đích đó.
@@ -3953,7 +3953,7 @@ function updateHeaderGpsBadge() {
         }
 // [GIẢI PHÁP 1] Chạy nhận diện thông minh dựa trên dữ liệu thực tế của quán
        // =========================================================================
-        // [NÂNG CẤP v65] ÁP DỤNG TỰ ĐỘNG CHO TOÀN BỘ 137 QUÁN
+        // [NÂNG CẤP v66] ÁP DỤNG TỰ ĐỘNG CHO TOÀN BỘ 137 QUÁN
         // - Tự tính lại Mặt bằng + Quy mô cho tất cả quán chưa chỉnh tay
         // =========================================================================
         const finalSocketLevel = socketOverride ? socketOverride.socketLevel : store.socketLevel;
@@ -4024,7 +4024,7 @@ function updateHeaderGpsBadge() {
           ...(Array.isArray(g.storeIds) ? g.storeIds : [])
         ].filter(x => typeof x === 'string')));
         const createdAtMs = Number(g.createdAtMs) || Date.now();
-        // (v65) Quán lẻ: chỉ chép đúng quán được chọn vào nhóm, không kéo theo cả nhóm thương hiệu
+        // (v66) Quán lẻ: chỉ chép đúng quán được chọn vào nhóm, không kéo theo cả nhóm thương hiệu
         const storeMemberIds = Array.from(new Set((Array.isArray(g.storeMemberIds) ? g.storeMemberIds : []).filter(x => typeof x === 'string' && x)));
         seen.add(g.id);
         out.push({
@@ -4078,7 +4078,7 @@ function updateHeaderGpsBadge() {
       return (enrichedList || getEnrichedStores()).filter(s => keys.has(s.brandKey) || ids.has(s.id));
     }
 
-    // (v65) Quán có thuộc nhóm không: theo cả nhóm thương hiệu liên kết HOẶC theo quán lẻ được chép riêng
+    // (v66) Quán có thuộc nhóm không: theo cả nhóm thương hiệu liên kết HOẶC theo quán lẻ được chép riêng
     function isStoreInGroup(group, store) {
       if (!group || !store) return false;
       return (group.brandKeys || []).includes(store.brandKey) || (group.storeMemberIds || []).includes(store.id);
@@ -4563,7 +4563,7 @@ function updateHeaderGpsBadge() {
       const n = getGroupMemberStores(g).filter(s => s.brandKey === brandKey).length;
       if (!window.confirm(`Gỡ nhóm con "${brandLabel}" (${n} quán) khỏi nhóm "${g.name}"? Các quán và nhóm thương hiệu bên ngoài vẫn giữ nguyên.`)) return;
       g.brandKeys = (g.brandKeys || []).filter(k => k !== brandKey);
-      // (v65) gỡ luôn các quán lẻ thuộc nhóm thương hiệu này
+      // (v66) gỡ luôn các quán lẻ thuộc nhóm thương hiệu này
       const brandStoreIds = new Set(getEnrichedStores().filter(s => s.brandKey === brandKey).map(s => s.id));
       g.storeMemberIds = (g.storeMemberIds || []).filter(id => !brandStoreIds.has(id));
       g.updatedAtMs = Date.now();
@@ -4688,7 +4688,7 @@ function updateHeaderGpsBadge() {
       const store = getEnrichedStores().find(s => s.id === storeId);
       if (!store) return;
       const g = getGroupById(state.selectedGroupId);
-      // (v65) Quán được chép lẻ (không liên kết cả hãng) -> chỉ gỡ đúng quán này
+      // (v66) Quán được chép lẻ (không liên kết cả hãng) -> chỉ gỡ đúng quán này
       if (g && (g.storeMemberIds || []).includes(storeId) && !(g.brandKeys || []).includes(store.brandKey)) {
         g.storeMemberIds = g.storeMemberIds.filter(id => id !== storeId);
         g.updatedAtMs = Date.now();
@@ -4725,7 +4725,7 @@ function updateHeaderGpsBadge() {
       return null;
     }
 
-    // (v65) Tiện ích đếm cho thao tác chép/chuyển (hỗ trợ cả nhóm thương hiệu lẫn quán lẻ)
+    // (v66) Tiện ích đếm cho thao tác chép/chuyển (hỗ trợ cả nhóm thương hiệu lẫn quán lẻ)
     function getTransferStores(ctx, enrichedList) {
       const keys = new Set((ctx && ctx.brandKeys) || []);
       const ids = new Set((ctx && ctx.storeIds) || []);
@@ -4786,7 +4786,7 @@ function updateHeaderGpsBadge() {
       const keys = new Set(target.brandKeys || []);
       (ctx.brandKeys || []).forEach(k => keys.add(k));
       target.brandKeys = Array.from(keys);
-      // (v65) Quán lẻ: chỉ thêm đúng các quán được chọn (bỏ qua quán đã nằm sẵn trong cả hãng liên kết)
+      // (v66) Quán lẻ: chỉ thêm đúng các quán được chọn (bỏ qua quán đã nằm sẵn trong cả hãng liên kết)
       const loose = new Set(target.storeMemberIds || []);
       if ((ctx.storeIds || []).length) {
         const keyById = new Map(getEnrichedStores().map(s => [s.id, s.brandKey]));
@@ -4823,7 +4823,7 @@ function updateHeaderGpsBadge() {
       const preferred = (state.selectedGroupId && state.selectedGroupId !== ctx.sourceGroupId && getGroupById(state.selectedGroupId)) ? state.selectedGroupId : null;
       sel.value = preferred || (targets.length ? targets[0].id : '__new__');
       document.getElementById('transferNewGroupName').value = '';
-      // (v65) Khi mở từ 1 quán: cho chọn "Chỉ quán này" (mặc định) hoặc "Cả nhóm thương hiệu"
+      // (v66) Khi mở từ 1 quán: cho chọn "Chỉ quán này" (mặc định) hoặc "Cả nhóm thương hiệu"
       const scopeWrap = document.getElementById('transferScopeWrap');
       if (scopeWrap) {
         const sc = ctx.scopeChoice || null;
@@ -4847,7 +4847,7 @@ function updateHeaderGpsBadge() {
       document.getElementById('groupTransferModal').classList.remove('hidden');
     }
 
-    // (v65) Vẽ lại phần tóm tắt + danh sách quán sẽ chuyển theo ngữ cảnh hiện tại
+    // (v66) Vẽ lại phần tóm tắt + danh sách quán sẽ chuyển theo ngữ cảnh hiện tại
     function renderTransferPreview(ctx) {
       const previewByBrand = new Map();
       getTransferStores(ctx).forEach(s => {
@@ -5084,7 +5084,7 @@ function updateHeaderGpsBadge() {
       showToast('Đã khôi phục tên gốc!');
     }
 
-    // ==================== SỬA ĐỊA CHỈ QUÁN (v65) ====================
+    // ==================== SỬA ĐỊA CHỈ QUÁN (v66) ====================
     // Dùng khi quán bị ghim trùng địa chỉ / vị trí quán khác: sửa chữ địa chỉ và (tuỳ chọn) ghim lại tọa độ.
     // - Quán trong data.js: lưu vào state.addressOverrides (không đụng data.js) và tọa độ vào coordOverrides.
     // - Quán tự thêm trên máy: sửa trực tiếp trong customStores.
@@ -5209,7 +5209,7 @@ function updateHeaderGpsBadge() {
       showToast('Đã khôi phục địa chỉ gốc!');
     }
 
-    // ==================== XUẤT data.js (v65) ====================
+    // ==================== XUẤT data.js (v66) ====================
     // Trình duyệt không tự ghi đè file trong GitHub được, nên app gom TOÀN BỘ quán hiện tại (data.js + quán mới thêm +
     // các chỉnh sửa tên / địa chỉ / khu vực / ổ cắm / tọa độ) thành file data.js mới để bạn chép đè.
     const DATAJS_BEGIN_MARK = '// ===== DANH SÁCH QUÁN: BẮT ĐẦU';
@@ -5410,7 +5410,7 @@ function updateHeaderGpsBadge() {
       const miniPage = document.getElementById('clusterNoteMiniPage');
       if (miniPage) miniPage.classList.add('hidden');
     }
-    // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v65) ====================
+    // ==================== BỘ MÁY CHẨN ĐOÁN ĐỘ ĐÔNG KHÁCH ĐA NHÂN TỐ (v66) ====================
     const CROWD_CLUSTERS = {
       MALL_RETAIL: {
         key: 'MALL_RETAIL',
@@ -5599,7 +5599,7 @@ function classifyStoreCluster(store) {
       return (maxVal - minVal) <= 5;
     }
 
-    // ==================== (v65) HỒ SƠ 7 NGÀY (T2 -> CN) - mô phỏng giống Google "Popular times" ====================
+    // ==================== (v66) HỒ SƠ 7 NGÀY (T2 -> CN) - mô phỏng giống Google "Popular times" ====================
     // Mỗi ngày có hệ số theo 4 mốc: sáng (8h), trưa (12h30), chiều (16h), tối (19h30). Nội suy mượt giữa các mốc.
     const CROWD_DAY_PROFILES = [
       { short: 'T2', name: 'Thứ 2', m: 1.04, n: 0.96, a: 0.93, e: 0.92 },
@@ -5646,7 +5646,7 @@ function classifyStoreCluster(store) {
       const baseCurve = (store.isCustom || hasGenericDefaultCurve(rawHourly))
         ? buildSmartArchetypeCurve(store, isWeekend)
         : rawHourly;
-      // (v65) Khi biểu đồ 7 ngày truyền dayIdx -> điều chỉnh đường cong theo đúng thứ trong tuần
+      // (v66) Khi biểu đồ 7 ngày truyền dayIdx -> điều chỉnh đường cong theo đúng thứ trong tuần
       const historicalCurve = (options && Number.isInteger(options.dayIdx))
         ? applyDayProfileToCurve(baseCurve, options.dayIdx)
         : baseCurve;
@@ -5713,7 +5713,7 @@ function classifyStoreCluster(store) {
       }
 
 // =========================================================================
-      // [NÂNG CẤP v65] HIỆU CHỈNH ĐỘ ĐÔNG SÁT GOOGLE LIVE THEO QUY MÔ + Ổ CẮM + SỨC CHỨA
+      // [NÂNG CẤP v66] HIỆU CHỈNH ĐỘ ĐÔNG SÁT GOOGLE LIVE THEO QUY MÔ + Ổ CẮM + SỨC CHỨA
       // =========================================================================
       const capacitySeats = parseCapacityNumber(store);
 
@@ -6739,7 +6739,7 @@ function buildShopeeFoodUrl(store) {
       renderModalDistance();
     }
 
-    // (v65) Giữ lại hàm cũ để tương thích: 'weekday' -> hôm nay nếu là T2-T6 (nếu không thì T2), 'weekend' -> T7
+    // (v66) Giữ lại hàm cũ để tương thích: 'weekday' -> hôm nay nếu là T2-T6 (nếu không thì T2), 'weekend' -> T7
     function switchChartDayType(type) {
       const today = getTodayDayIdx();
       if (type === 'weekend') switchChartDayIdx(today >= 5 ? today : 5);
@@ -7290,7 +7290,7 @@ function buildShopeeFoodUrl(store) {
       };
     }
 
-    // (v65) Xuất backup riêng của Coffee dạng file .js (cùng nội dung Backup v2, nạp lại bằng nút Restore bên dưới)
+    // (v66) Xuất backup riêng của Coffee dạng file .js (cùng nội dung Backup v2, nạp lại bằng nút Restore bên dưới)
     function exportBackupDataJs() {
       opsLog('info', 'BACKUP', 'Xuất backup .js');
       try {
@@ -7307,7 +7307,7 @@ function buildShopeeFoodUrl(store) {
       }
     }
 
-    // (v65) Đọc file backup dạng .json thuần HOẶC .js (có dòng gán biến window.GOC_QUEN_APP_BACKUP = {...};)
+    // (v66) Đọc file backup dạng .json thuần HOẶC .js (có dòng gán biến window.GOC_QUEN_APP_BACKUP = {...};)
     function parseBackupFileText(text) {
       const t = String(text || '').replace(/^\uFEFF/, '');
       try { return JSON.parse(t); } catch (e) { /* thử tách JSON từ file .js */ }
