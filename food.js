@@ -386,5 +386,7 @@
     S.custom = []; savePins(); renderAll(); SA.toast('Đã xóa các ghim của bạn');
   });
 
+  SA.bindAppBackup('food');
+
   renderAll();
 })();

@@ -4024,11 +4024,14 @@ function updateHeaderGpsBadge() {
           ...(Array.isArray(g.storeIds) ? g.storeIds : [])
         ].filter(x => typeof x === 'string')));
         const createdAtMs = Number(g.createdAtMs) || Date.now();
+        // (v65) Quán lẻ: chỉ chép đúng quán được chọn vào nhóm, không kéo theo cả nhóm thương hiệu
+        const storeMemberIds = Array.from(new Set((Array.isArray(g.storeMemberIds) ? g.storeMemberIds : []).filter(x => typeof x === 'string' && x)));
         seen.add(g.id);
         out.push({
           id: g.id,
           name: String(g.name || 'Nhóm').trim() || 'Nhóm',
           brandKeys,
+          storeMemberIds,
           legacyStoreIds,
           createdAtMs,
           updatedAtMs: Number(g.updatedAtMs) || createdAtMs
@@ -4071,7 +4074,14 @@ function updateHeaderGpsBadge() {
     // Thành viên nhóm = toàn bộ quán thuộc các nhóm thương hiệu được liên kết (luôn đồng bộ với bên ngoài)
     function getGroupMemberStores(group, enrichedList) {
       const keys = new Set(group.brandKeys || []);
-      return (enrichedList || getEnrichedStores()).filter(s => keys.has(s.brandKey));
+      const ids = new Set(group.storeMemberIds || []);
+      return (enrichedList || getEnrichedStores()).filter(s => keys.has(s.brandKey) || ids.has(s.id));
+    }
+
+    // (v65) Quán có thuộc nhóm không: theo cả nhóm thương hiệu liên kết HOẶC theo quán lẻ được chép riêng
+    function isStoreInGroup(group, store) {
+      if (!group || !store) return false;
+      return (group.brandKeys || []).includes(store.brandKey) || (group.storeMemberIds || []).includes(store.id);
     }
 
     function groupNameExists(name, excludeId = null) {
@@ -4550,9 +4560,12 @@ function updateHeaderGpsBadge() {
     function unlinkBrandFromSelectedGroup(brandKey, brandLabel) {
       const g = getGroupById(state.selectedGroupId);
       if (!g || !brandKey) return;
-      const n = countStoresForBrandKeys([brandKey]);
+      const n = getGroupMemberStores(g).filter(s => s.brandKey === brandKey).length;
       if (!window.confirm(`Gỡ nhóm con "${brandLabel}" (${n} quán) khỏi nhóm "${g.name}"? Các quán và nhóm thương hiệu bên ngoài vẫn giữ nguyên.`)) return;
       g.brandKeys = (g.brandKeys || []).filter(k => k !== brandKey);
+      // (v65) gỡ luôn các quán lẻ thuộc nhóm thương hiệu này
+      const brandStoreIds = new Set(getEnrichedStores().filter(s => s.brandKey === brandKey).map(s => s.id));
+      g.storeMemberIds = (g.storeMemberIds || []).filter(id => !brandStoreIds.has(id));
       g.updatedAtMs = Date.now();
       saveCustomGroups();
       state.selectedSubBrandKey = null;
@@ -4633,7 +4646,7 @@ function updateHeaderGpsBadge() {
         renderBrandChips(); scrollBrandChipIntoView('grp:' + g.id); renderStoreList();
         showToast(`Đã đổi tên nhóm "${oldName}" → "${name}"!`);
       } else {
-        const g = { id: newGroupId(), name, brandKeys: [], legacyStoreIds: [], createdAtMs: nowMs, updatedAtMs: nowMs };
+        const g = { id: newGroupId(), name, brandKeys: [], storeMemberIds: [], legacyStoreIds: [], createdAtMs: nowMs, updatedAtMs: nowMs };
         state.customGroups.unshift(g);
         saveCustomGroups();
         closeModal('groupNameModal');
@@ -4674,6 +4687,17 @@ function updateHeaderGpsBadge() {
       if (event) event.stopPropagation();
       const store = getEnrichedStores().find(s => s.id === storeId);
       if (!store) return;
+      const g = getGroupById(state.selectedGroupId);
+      // (v65) Quán được chép lẻ (không liên kết cả hãng) -> chỉ gỡ đúng quán này
+      if (g && (g.storeMemberIds || []).includes(storeId) && !(g.brandKeys || []).includes(store.brandKey)) {
+        g.storeMemberIds = g.storeMemberIds.filter(id => id !== storeId);
+        g.updatedAtMs = Date.now();
+        saveCustomGroups();
+        resetStorePage();
+        renderBrandChips(); renderStoreList();
+        showToast(`Đã gỡ quán "${store.name}" khỏi "${g.name}"`);
+        return;
+      }
       unlinkBrandFromSelectedGroup(store.brandKey, store.brand);
     }
 
@@ -4686,27 +4710,41 @@ function updateHeaderGpsBadge() {
         const members = getGroupMemberStores(g, enriched);
         if (state.selectedSubBrandKey) {
           const sub = members.filter(s => s.brandKey === state.selectedSubBrandKey);
-          return { sourceType: 'group', sourceGroupId: g.id, label: `${sub.length ? sub[0].brand : 'Nhóm con'} (trong ${g.name})`, brandKeys: sub.length ? [state.selectedSubBrandKey] : [] };
+          const subWhole = (g.brandKeys || []).includes(state.selectedSubBrandKey);
+          return { sourceType: 'group', sourceGroupId: g.id, label: `${sub.length ? sub[0].brand : 'Nhóm con'} (trong ${g.name})`, brandKeys: (sub.length && subWhole) ? [state.selectedSubBrandKey] : [], storeIds: (sub.length && !subWhole) ? sub.map(s => s.id) : [] };
         }
-        return { sourceType: 'group', sourceGroupId: g.id, label: g.name, brandKeys: Array.from(new Set(members.map(s => s.brandKey))) };
+        const wholeKeys = Array.from(new Set(members.filter(s => (g.brandKeys || []).includes(s.brandKey)).map(s => s.brandKey)));
+        const looseIds = members.filter(s => !(g.brandKeys || []).includes(s.brandKey)).map(s => s.id);
+        return { sourceType: 'group', sourceGroupId: g.id, label: g.name, brandKeys: wholeKeys, storeIds: looseIds };
       }
       if (state.selectedBrand !== 'all') {
         const key = getBrandCanonicalKey(state.selectedBrand);
         const has = enriched.some(s => s.brandKey === key);
-        return { sourceType: 'brand', sourceGroupId: null, label: state.selectedBrand, brandKeys: has ? [key] : [] };
+        return { sourceType: 'brand', sourceGroupId: null, label: state.selectedBrand, brandKeys: has ? [key] : [], storeIds: [] };
       }
       return null;
     }
 
+    // (v65) Tiện ích đếm cho thao tác chép/chuyển (hỗ trợ cả nhóm thương hiệu lẫn quán lẻ)
+    function getTransferStores(ctx, enrichedList) {
+      const keys = new Set((ctx && ctx.brandKeys) || []);
+      const ids = new Set((ctx && ctx.storeIds) || []);
+      return (enrichedList || getEnrichedStores()).filter(s => keys.has(s.brandKey) || ids.has(s.id));
+    }
+    function countTransferStores(ctx) { return getTransferStores(ctx).length; }
+    function getTransferBrandCount(ctx) { return new Set(getTransferStores(ctx).map(s => s.brandKey)).size; }
+    function transferCtxHasItems(ctx) { return !!ctx && (((ctx.brandKeys || []).length > 0) || ((ctx.storeIds || []).length > 0)) && countTransferStores(ctx) > 0; }
+
     function copyGroupToClipboard(mode) {
       const ctx = getSelectionGroupContext();
-      if (!ctx || !ctx.brandKeys.length) { showToast('Nhóm đang trống, chưa có gì để copy'); return; }
-      state.groupClipboard = { mode, brandKeys: ctx.brandKeys, label: ctx.label, sourceType: ctx.sourceType, sourceGroupId: ctx.sourceGroupId };
+      if (!ctx || !transferCtxHasItems(ctx)) { showToast('Nhóm đang trống, chưa có gì để copy'); return; }
+      state.groupClipboard = { mode, brandKeys: ctx.brandKeys, storeIds: ctx.storeIds || [], label: ctx.label, sourceType: ctx.sourceType, sourceGroupId: ctx.sourceGroupId };
       renderClipboardBar();
-      const n = countStoresForBrandKeys(ctx.brandKeys);
+      const n = countTransferStores(ctx);
+      const bn = getTransferBrandCount(ctx);
       showToast(mode === 'move'
-        ? `✂️ Đã cắt "${ctx.label}" (${ctx.brandKeys.length} nhóm • ${n} quán). Chọn nhóm đích rồi bấm Dán`
-        : `📋 Đã copy "${ctx.label}" (${ctx.brandKeys.length} nhóm • ${n} quán). Chọn nhóm đích rồi bấm Dán`);
+        ? `✂️ Đã cắt "${ctx.label}" (${bn} nhóm • ${n} quán). Chọn nhóm đích rồi bấm Dán`
+        : `📋 Đã copy "${ctx.label}" (${bn} nhóm • ${n} quán). Chọn nhóm đích rồi bấm Dán`);
     }
 
     function renderClipboardBar() {
@@ -4715,7 +4753,7 @@ function updateHeaderGpsBadge() {
       if (!bar || !text) return;
       const cb = state.groupClipboard;
       if (!cb) { bar.classList.add('hidden'); return; }
-      text.textContent = `${cb.mode === 'move' ? '✂️ Đã cắt' : '📋 Đã copy'}: ${cb.label} (${cb.brandKeys.length} nhóm • ${countStoresForBrandKeys(cb.brandKeys)} quán)`;
+      text.textContent = `${cb.mode === 'move' ? '✂️ Đã cắt' : '📋 Đã copy'}: ${cb.label} (${getTransferBrandCount(cb)} nhóm • ${countTransferStores(cb)} quán)`;
       bar.classList.remove('hidden');
     }
 
@@ -4732,13 +4770,13 @@ function updateHeaderGpsBadge() {
         if (cb.mode === 'move' && cb.sourceType === 'group' && cb.sourceGroupId === target.id) {
           showToast('Nhóm con đã nằm sẵn trong nhóm này rồi'); return;
         }
-        applyTransfer(target, { brandKeys: cb.brandKeys, label: cb.label, sourceType: cb.sourceType, sourceGroupId: cb.sourceGroupId, mode: cb.mode });
+        applyTransfer(target, { brandKeys: cb.brandKeys, storeIds: cb.storeIds || [], label: cb.label, sourceType: cb.sourceType, sourceGroupId: cb.sourceGroupId, mode: cb.mode });
         saveCustomGroups();
         if (cb.mode === 'move') state.groupClipboard = null;
         renderBrandChips(); renderStoreList();
-        showToast(`${cb.mode === 'move' ? 'Đã di chuyển' : 'Đã dán'} ${cb.brandKeys.length} nhóm con vào "${target.name}"!`);
+        showToast(`${cb.mode === 'move' ? 'Đã di chuyển' : 'Đã dán'} ${getTransferBrandCount(cb)} nhóm con (${countTransferStores(cb)} quán) vào "${target.name}"!`);
       } else {
-        openGroupTransferModal({ brandKeys: cb.brandKeys, label: cb.label, sourceType: cb.sourceType, sourceGroupId: cb.sourceGroupId, mode: cb.mode, fromClipboard: true });
+        openGroupTransferModal({ brandKeys: cb.brandKeys, storeIds: cb.storeIds || [], label: cb.label, sourceType: cb.sourceType, sourceGroupId: cb.sourceGroupId, mode: cb.mode, fromClipboard: true });
       }
     }
 
@@ -4748,12 +4786,21 @@ function updateHeaderGpsBadge() {
       const keys = new Set(target.brandKeys || []);
       (ctx.brandKeys || []).forEach(k => keys.add(k));
       target.brandKeys = Array.from(keys);
+      // (v65) Quán lẻ: chỉ thêm đúng các quán được chọn (bỏ qua quán đã nằm sẵn trong cả hãng liên kết)
+      const loose = new Set(target.storeMemberIds || []);
+      if ((ctx.storeIds || []).length) {
+        const keyById = new Map(getEnrichedStores().map(s => [s.id, s.brandKey]));
+        ctx.storeIds.forEach(id => { if (!keys.has(keyById.get(id))) loose.add(id); });
+      }
+      target.storeMemberIds = Array.from(loose);
       target.updatedAtMs = Date.now();
       if (ctx.mode === 'move' && ctx.sourceType === 'group') {
         const source = getGroupById(ctx.sourceGroupId);
         if (source && source.id !== target.id) {
           const rm = new Set(ctx.brandKeys || []);
           source.brandKeys = (source.brandKeys || []).filter(k => !rm.has(k));
+          const rmIds = new Set(ctx.storeIds || []);
+          source.storeMemberIds = (source.storeMemberIds || []).filter(id => !rmIds.has(id));
           source.updatedAtMs = Date.now();
         }
       }
@@ -4762,7 +4809,7 @@ function updateHeaderGpsBadge() {
     // ---- Hộp thoại Chép / Di chuyển sang nhóm ----
     function openTransferForSelection() {
       const ctx = getSelectionGroupContext();
-      if (!ctx || !ctx.brandKeys.length) { showToast('Nhóm đang trống, chưa có gì để chuyển'); return; }
+      if (!ctx || !transferCtxHasItems(ctx)) { showToast('Nhóm đang trống, chưa có gì để chuyển'); return; }
       openGroupTransferModal({ ...ctx, mode: 'copy' });
     }
 
@@ -4776,9 +4823,34 @@ function updateHeaderGpsBadge() {
       const preferred = (state.selectedGroupId && state.selectedGroupId !== ctx.sourceGroupId && getGroupById(state.selectedGroupId)) ? state.selectedGroupId : null;
       sel.value = preferred || (targets.length ? targets[0].id : '__new__');
       document.getElementById('transferNewGroupName').value = '';
-      const keySet = new Set(ctx.brandKeys || []);
+      // (v65) Khi mở từ 1 quán: cho chọn "Chỉ quán này" (mặc định) hoặc "Cả nhóm thương hiệu"
+      const scopeWrap = document.getElementById('transferScopeWrap');
+      if (scopeWrap) {
+        const sc = ctx.scopeChoice || null;
+        scopeWrap.classList.toggle('hidden', !sc);
+        if (sc) {
+          const brandCnt = getEnrichedStores().filter(s => s.brandKey === sc.brandKey).length;
+          const lblStore = document.getElementById('transferScopeStoreLabel');
+          const lblBrand = document.getElementById('transferScopeBrandLabel');
+          if (lblStore) lblStore.textContent = `Chỉ riêng quán "${sc.storeName}" (1 quán)`;
+          if (lblBrand) lblBrand.textContent = `Chép toàn bộ nhóm "${sc.brandLabel}" (${brandCnt} quán)`;
+          const r = document.querySelector('input[name="transferScope"][value="store"]');
+          if (r) r.checked = true;
+          ctx.brandKeys = [];
+          ctx.storeIds = [sc.storeId];
+        }
+      }
+      renderTransferPreview(ctx);
+      const radio = document.querySelector(`input[name="transferMode"][value="${ctx.mode === 'move' ? 'move' : 'copy'}"]`);
+      if (radio) radio.checked = true;
+      onTransferTargetChange();
+      document.getElementById('groupTransferModal').classList.remove('hidden');
+    }
+
+    // (v65) Vẽ lại phần tóm tắt + danh sách quán sẽ chuyển theo ngữ cảnh hiện tại
+    function renderTransferPreview(ctx) {
       const previewByBrand = new Map();
-      getEnrichedStores().filter(s => keySet.has(s.brandKey)).forEach(s => {
+      getTransferStores(ctx).forEach(s => {
         if (!previewByBrand.has(s.brandKey)) previewByBrand.set(s.brandKey, { brand: s.brand, names: [] });
         previewByBrand.get(s.brandKey).names.push(s.name);
       });
@@ -4787,10 +4859,16 @@ function updateHeaderGpsBadge() {
       const previewEl = document.getElementById('transferMembersPreview');
       previewEl.classList.add('whitespace-pre-line');
       previewEl.textContent = Array.from(previewByBrand.values()).map(b => `${b.brand} (${b.names.length}): ${b.names.join(' • ')}`).join('\n') || '(trống)';
-      const radio = document.querySelector(`input[name="transferMode"][value="${ctx.mode === 'move' ? 'move' : 'copy'}"]`);
-      if (radio) radio.checked = true;
-      onTransferTargetChange();
-      document.getElementById('groupTransferModal').classList.remove('hidden');
+    }
+
+    function onTransferScopeChange() {
+      const ctx = state.transferCtx;
+      if (!ctx || !ctx.scopeChoice) return;
+      const el = document.querySelector('input[name="transferScope"]:checked');
+      const wholeBrand = !!el && el.value === 'brand';
+      ctx.brandKeys = wholeBrand ? [ctx.scopeChoice.brandKey] : [];
+      ctx.storeIds = wholeBrand ? [] : [ctx.scopeChoice.storeId];
+      renderTransferPreview(ctx);
     }
 
     function onTransferTargetChange() {
@@ -4805,6 +4883,7 @@ function updateHeaderGpsBadge() {
       if (!ctx) return;
       const modeEl = document.querySelector('input[name="transferMode"]:checked');
       ctx.mode = modeEl ? modeEl.value : 'copy';
+      if (ctx.scopeChoice) onTransferScopeChange(); // chốt lại lựa chọn phạm vi (chỉ quán / cả nhóm) trước khi thực hiện
       const targetVal = document.getElementById('transferTargetSelect').value;
       let target = null;
       if (targetVal === '__new__') {
@@ -4812,7 +4891,7 @@ function updateHeaderGpsBadge() {
         if (!name) { showToast('Hãy nhập tên nhóm mới'); return; }
         if (groupNameExists(name)) { showToast(`⚠️ Đã có nhóm tên "${name}" rồi!`); return; }
         const nowMs = Date.now();
-        target = { id: newGroupId(), name, brandKeys: [], legacyStoreIds: [], createdAtMs: nowMs, updatedAtMs: nowMs };
+        target = { id: newGroupId(), name, brandKeys: [], storeMemberIds: [], legacyStoreIds: [], createdAtMs: nowMs, updatedAtMs: nowMs };
         state.customGroups.unshift(target);
       } else {
         target = getGroupById(targetVal);
@@ -4824,7 +4903,7 @@ function updateHeaderGpsBadge() {
       closeModal('groupTransferModal');
       state.transferCtx = null;
       selectGroup(target.id);
-      showToast(`${ctx.mode === 'move' ? 'Đã di chuyển' : 'Đã thêm'} ${(ctx.brandKeys || []).length} nhóm con (${countStoresForBrandKeys(ctx.brandKeys)} quán) vào "${target.name}"!`);
+      showToast(`${ctx.mode === 'move' ? 'Đã di chuyển' : 'Đã thêm'} ${getTransferBrandCount(ctx)} nhóm con (${countTransferStores(ctx)} quán) vào "${target.name}"!`);
     }
 
     // ==================== SỬA KHU VỰC HIỂN THỊ ====================
@@ -6260,8 +6339,7 @@ function classifyStoreCluster(store) {
       let stores = allEnriched.map(store => ({ ...store, crowdInfo: evaluateStoreCrowd(store) }));
       if (state.selectedGroupId) {
         const activeGroup = getGroupById(state.selectedGroupId);
-        const memberSet = new Set(activeGroup ? (activeGroup.brandKeys || []) : []);
-        stores = stores.filter(s => memberSet.has(s.brandKey) && (!state.selectedSubBrandKey || s.brandKey === state.selectedSubBrandKey));
+        stores = stores.filter(s => isStoreInGroup(activeGroup, s) && (!state.selectedSubBrandKey || s.brandKey === state.selectedSubBrandKey));
       } else if (state.selectedBrand !== 'all') {
         const selectedKey = getBrandCanonicalKey(state.selectedBrand);
         const movedSetForFilter = getMovedStoreIdSet();
@@ -6500,7 +6578,7 @@ function buildShopeeFoodUrl(store) {
       document.getElementById('btnEditNameModal').onclick = (e) => openEditStoreNameModal(e, store.id);
       document.getElementById('btnEditAddressModal').onclick = (e) => openEditStoreAddressModal(e, store.id);
       document.getElementById('btnDeleteStoreModal').onclick = (e) => deleteStore(e, store.id);
-      document.getElementById('btnAddToGroupModal').onclick = () => { closeModal('detailModal'); openGroupTransferModal({ brandKeys: [store.brandKey], label: `Nhóm "${store.brand}" (chứa ${store.name})`, sourceType: 'store', sourceGroupId: null, mode: 'copy' }); };
+      document.getElementById('btnAddToGroupModal').onclick = () => { closeModal('detailModal'); openGroupTransferModal({ brandKeys: [], storeIds: [store.id], scopeChoice: { storeId: store.id, storeName: store.name, brandKey: store.brandKey, brandLabel: store.brand }, label: `Quán "${store.name}"`, sourceType: 'store', sourceGroupId: null, mode: 'copy' }); };
       document.getElementById('btnEditSizeModal').onclick = (e) => openEditStoreSizeModal(e, store.id);
 
       // Nút Google Maps nhảy thẳng sang Google Maps App với địa chỉ quán để bấm Chỉ đường ngay
@@ -6734,7 +6812,7 @@ function buildShopeeFoodUrl(store) {
             </div>
             <div class="text-hl-brown/80 flex items-center justify-between gap-2 flex-wrap">
               <span>So với TB cụm (${liveEval.expectedBaseline}%): <b>${deltaSign}</b> • Nhịp: <b>${liveEval.dayPartLabel}</b></span>
-              ${liveEval.calibSamples > 0 ? `<span class="text-purple-700 font-bold">✓ Đã học ${liveEval.calibSamples} check-in</span>` : ''}
+              ${liveEval.calibSamples > 0 ? `<span class="text-purple-700 font-bold">✓ Đã học ${liveEval.calibSamples} check-in${formatLastSeenLabel(store.id) ? ' - ' + escapeHTML(formatLastSeenLabel(store.id)) : ''}</span>` : ''}
             </div>
             ${liveEval.ceilingTriggered ? `<div class="text-red-700 font-bold">⚠️ Trần vận hành quầy pha chế: Đơn App cao làm tốc độ ra món chậm, ghế luân chuyển lâu hơn.</div>` : ''}
             ${liveEval.anomalyType !== 'NONE' ? `<div class="font-extrabold ${liveEval.anomalyType === 'SURGE' ? 'text-orange-700' : 'text-teal-700'}">${escapeHTML(liveEval.anomalyLabel)}</div>` : ''}
@@ -7212,6 +7290,32 @@ function buildShopeeFoodUrl(store) {
       };
     }
 
+    // (v65) Xuất backup riêng của Coffee dạng file .js (cùng nội dung Backup v2, nạp lại bằng nút Restore bên dưới)
+    function exportBackupDataJs() {
+      opsLog('info', 'BACKUP', 'Xuất backup .js');
+      try {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+        const text = '// Góc Quen - Sao lưu riêng app Coffee Tracking (' + d.toLocaleString('vi-VN') + ')\n' +
+          '// Khôi phục bằng nút "Chọn file Backup để Restore / Đồng bộ" trong tab Cài đặt & App của Coffee. KHÔNG sửa nội dung bên dưới.\n' +
+          'window.GOC_QUEN_APP_BACKUP = ' + JSON.stringify(createBackupPayload()) + ';\n';
+        triggerFileDownload(new Blob([text], { type: 'text/javascript;charset=utf-8' }), `backup-goc-quen-coffee-${stamp}.js`);
+        showToast('Đã tải file Backup riêng Coffee (.js)!');
+      } catch (err) {
+        showBanner('error', 'Không thể xuất file Backup', 'Trình duyệt chặn tải file tự động.');
+      }
+    }
+
+    // (v65) Đọc file backup dạng .json thuần HOẶC .js (có dòng gán biến window.GOC_QUEN_APP_BACKUP = {...};)
+    function parseBackupFileText(text) {
+      const t = String(text || '').replace(/^\uFEFF/, '');
+      try { return JSON.parse(t); } catch (e) { /* thử tách JSON từ file .js */ }
+      const a = t.indexOf('{'), b = t.lastIndexOf('}');
+      if (a < 0 || b <= a) throw new Error('File backup không đọc được');
+      return JSON.parse(t.slice(a, b + 1));
+    }
+
     function exportBackupData(notifySyncHint = false) {
       opsLog('info', 'BACKUP', 'Xuất backup');
       try {
@@ -7279,7 +7383,7 @@ function buildShopeeFoodUrl(store) {
       const reader = new FileReader();
       reader.onload = function(e) {
         try {
-          const parsed = JSON.parse(e.target.result);
+          const parsed = parseBackupFileText(e.target.result);
           if (!parsed || (!Array.isArray(parsed.journal) && !Array.isArray(parsed.archive30d))) {
             throw new Error('Cấu trúc file không hợp lệ');
           }

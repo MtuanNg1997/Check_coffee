@@ -604,11 +604,16 @@
             <span>📤 Chia sẻ / Đẩy file</span>
           </button>
         </div>
+        <div class="pt-1">
+          <button type="button" id="btnExportBackupJs" onclick="exportBackupDataJs()" class="w-full bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform" title="Xuất file backup riêng của Coffee Tracking dạng .js">
+            <span>🧾 Xuất Backup riêng Coffee (.js)</span>
+          </button>
+        </div>
 
         <div class="pt-1">
           <label class="w-full bg-hl-sand hover:bg-hl-brown/15 text-hl-brown text-xs font-bold py-3 px-3 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-transform border border-hl-brown/15">
-            <span>📂 Chọn file Backup (.json) để Restore / Đồng bộ</span>
-            <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" onchange="importBackupData(event)">
+            <span>📂 Chọn file Backup (.json / .js) để Restore / Đồng bộ</span>
+            <input type="file" id="importFileInput" accept=".json,.js,.txt,application/json,text/javascript" class="hidden" onchange="importBackupData(event)">
           </label>
         </div>
 
@@ -1394,6 +1399,17 @@
         <div id="transferNewNameWrap" class="hidden">
           <label class="block text-xs font-bold text-hl-brown mb-1">Tên nhóm mới</label>
           <input type="text" id="transferNewGroupName" maxlength="40" placeholder="Ví dụ: Coffee sáng" class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-semibold text-hl-brown focus:outline-none focus:ring-2 focus:ring-hl-red">
+        </div>
+        <div id="transferScopeWrap" class="hidden bg-amber-50 p-3 rounded-xl border border-amber-300 space-y-2">
+          <p class="text-[11px] font-bold text-hl-brown uppercase tracking-wide">Chép phạm vi nào?</p>
+          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
+            <input type="radio" name="transferScope" value="store" checked onchange="onTransferScopeChange()" class="mt-0.5 accent-hl-red">
+            <span><strong id="transferScopeStoreLabel">Chỉ riêng quán này</strong><br><span class="text-hl-brown/70">Chỉ quán đang chọn vào nhóm đích, không kéo theo các quán cùng thương hiệu.</span></span>
+          </label>
+          <label class="flex items-start gap-2 text-xs text-hl-brown cursor-pointer">
+            <input type="radio" name="transferScope" value="brand" onchange="onTransferScopeChange()" class="mt-0.5 accent-hl-red">
+            <span><strong id="transferScopeBrandLabel">Chép toàn bộ nhóm thương hiệu</strong><br><span class="text-hl-brown/70">Cả nhóm thương hiệu (liên kết đồng bộ: thêm/xóa quán ở đâu cũng cập nhật).</span></span>
+          </label>
         </div>
         <div class="bg-hl-cream p-3 rounded-xl border border-hl-brown/10 space-y-2">
           <p class="text-[11px] font-bold text-hl-brown uppercase tracking-wide">Cách thực hiện:</p>

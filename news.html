@@ -128,6 +128,16 @@
           <button id="btnResetTempNews" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 active:scale-95">🔄 Dọn bộ nhớ tạm &amp; Nhận dữ liệu mới từ GitHub</button>
         </div>
       </div>
+      <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-2">
+        <h2 class="text-sm font-extrabold text-hl-brown">💾 Sao lưu &amp; Khôi phục riêng — Báo chí tin tức</h2>
+        <p class="text-[11px] text-hl-brown/70 leading-snug">Xuất / nạp file sao lưu (<code>.js</code>) chỉ của app Báo chí tin tức, không đụng tới 2 app còn lại. Sao lưu chung cả 3 app vẫn nằm ở Trang chủ.</p>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnAppBackupExport" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-app text-white active:scale-95">⬇ Xuất sao lưu (.js)</button>
+          <button id="btnAppBackupRestore" type="button" class="text-xs font-extrabold px-3 py-2 rounded-xl bg-hl-sand text-hl-brown border border-hl-brown/15 active:scale-95">⬆ Khôi phục từ file</button>
+          <input type="file" id="fileAppBackup" accept=".js,.json,.txt,application/json,text/javascript" hidden>
+        </div>
+        <p id="appBackupMsg" role="status" class="text-[11px] font-bold min-h-[1em]"></p>
+      </div>
       <div class="bg-white rounded-2xl border border-hl-brown/15 p-3 space-y-1.5">
         <h2 class="text-sm font-extrabold text-hl-brown">💾 Sao lưu</h2>
         <p class="text-[11px] text-hl-brown/70 leading-snug">Sao lưu chung cả 3 app nằm ở Trang chủ.</p>

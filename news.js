@@ -362,5 +362,7 @@
 
   $('srcRestore').addEventListener('click', () => { const n = S.hidden.length; S.hidden = []; save(); renderAll(); SA.toast(`Đã khôi phục ${n} báo`); log('info', 'BAO', 'Khôi phục báo mặc định', String(n)); });
 
+  SA.bindAppBackup('news');
+
   renderAll();
 })();

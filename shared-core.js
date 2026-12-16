@@ -159,6 +159,103 @@
     });
   }
 
+  // ---------- 4b. SAO LƯU / KHÔI PHỤC RIÊNG TỪNG APP (v65) ----------
+  // Mỗi app (coffee / food / news) có file sao lưu RIÊNG, độc lập với "Sao lưu chung cả 3 app" ở Trang chủ (exportAll / importAll giữ nguyên).
+  // - Xuất: file backup-goc-quen-<app>-<ngày giờ>.js (nội dung là JSON gói trong 1 dòng gán biến, mở bằng trình soạn thảo vẫn đọc được).
+  // - Khôi phục: nhận file .js / .json / .txt của đúng app đó; cũng nhận luôn file Sao lưu chung (chỉ lấy phần dữ liệu của app này).
+  // - Khôi phục chỉ ghi đè các key của ĐÚNG app đang mở, không đụng tới 2 app còn lại.
+  const APP_BACKUP_LABELS = { coffee: 'Coffee Tracking', food: 'Đồ ăn ngon', news: 'Báo chí tin tức' };
+  const isAppKey = (appId, k) => {
+    if (!isOurKey(k)) return false;
+    if (appId === 'coffee') return k.startsWith('ct_') || k.startsWith('hl_tracker_');
+    return k.startsWith('sa_' + appId + '_');
+  };
+  function collectApp(appId) {
+    const data = {};
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && isAppKey(appId, k)) data[k] = window.localStorage.getItem(k);
+    }
+    return data;
+  }
+  function exportApp(appId) {
+    if (!APP_BACKUP_LABELS[appId]) { toast('⚠️ Không rõ app cần sao lưu'); return false; }
+    try {
+      const data = collectApp(appId);
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+      const payload = { kind: 'goc-quen-app-backup', app: appId, version: 1, exportedAt: d.toISOString(), keys: Object.keys(data).length, data };
+      const text = '// Góc Quen - Sao lưu riêng app ' + APP_BACKUP_LABELS[appId] + ' (' + d.toLocaleString('vi-VN') + ')\n' +
+        '// Khôi phục bằng nút "Khôi phục" trong tab Cài đặt của đúng app này. KHÔNG sửa nội dung bên dưới.\n' +
+        'window.GOC_QUEN_APP_BACKUP = ' + JSON.stringify(payload) + ';\n';
+      download(`backup-goc-quen-${appId}-${stamp}.js`, text, 'text/javascript;charset=utf-8');
+      markBackedUp();
+      log('info', 'BACKUP', 'Xuất sao lưu riêng ' + appId, payload.keys + ' muc');
+      toast(`✅ Đã xuất sao lưu ${APP_BACKUP_LABELS[appId]} (${payload.keys} mục dữ liệu)`);
+      return true;
+    } catch (e) { toast('⚠️ Không xuất được sao lưu'); return false; }
+  }
+  // Lấy phần JSON từ file .js (có dòng gán biến) hoặc .json thuần
+  function parseBackupText(text) {
+    const t = String(text || '').replace(/^﻿/, '');
+    try { return JSON.parse(t); } catch (e) { /* thử tách từ file .js */ }
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b <= a) throw new Error('parse');
+    return JSON.parse(t.slice(a, b + 1));
+  }
+  // Trả về Promise<số key đã khôi phục>
+  function importApp(appId, file) {
+    return new Promise((resolve, reject) => {
+      if (!APP_BACKUP_LABELS[appId]) return reject(new Error('Không rõ app cần khôi phục'));
+      if (!file) return reject(new Error('Chưa chọn file'));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không đọc được file'));
+      reader.onload = () => {
+        let payload;
+        try { payload = parseBackupText(reader.result); } catch (e) { return reject(new Error('File sao lưu bị hỏng hoặc sai định dạng')); }
+        const okKind = payload && (payload.kind === 'goc-quen-app-backup' || payload.kind === 'goc-quen-backup' || payload.kind === 'so-tay-3-trong-1-backup');
+        if (!okKind || typeof payload.data !== 'object' || !payload.data) return reject(new Error('Đây không phải file sao lưu của Góc Quen'));
+        if (payload.kind === 'goc-quen-app-backup' && payload.app !== appId) {
+          return reject(new Error('File này là sao lưu của app "' + (APP_BACKUP_LABELS[payload.app] || payload.app) + '", không phải ' + APP_BACKUP_LABELS[appId]));
+        }
+        try {
+          let n = 0;
+          Object.keys(payload.data).forEach(k => {
+            if (isAppKey(appId, k) && typeof payload.data[k] === 'string') { window.localStorage.setItem(k, payload.data[k]); n++; }
+          });
+          if (!n) return reject(new Error('File không có dữ liệu của ' + APP_BACKUP_LABELS[appId]));
+          log('warn', 'BACKUP', 'Khôi phục riêng ' + appId, n + ' muc tu file ' + (file.name || ''));
+          resolve(n);
+        } catch (e) { reject(new Error('Không ghi được dữ liệu (bộ nhớ trình duyệt đầy hoặc bị tắt)')); }
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+  }
+  // Tải lại trang mà không bị hỏi "rời trang?" (dùng sau khi khôi phục)
+  function skipExitPrompt(ms) { exitSkipUntil = Date.now() + (ms || 5000); }
+  // Gắn nút cho khung "Sao lưu riêng" trong tab Cài đặt của Đồ ăn / Báo chí (id cố định trong food.html / news.html)
+  function bindAppBackup(appId) {
+    const bExp = document.getElementById('btnAppBackupExport');
+    const bRes = document.getElementById('btnAppBackupRestore');
+    const file = document.getElementById('fileAppBackup');
+    const msg = document.getElementById('appBackupMsg');
+    if (!bExp || !bRes || !file) return;
+    const say = (ok, t) => { if (msg) { msg.style.color = ok ? '#15803d' : '#b91c1c'; msg.textContent = t; } };
+    bExp.addEventListener('click', () => { if (exportApp(appId)) say(true, '✅ Đã xuất file sao lưu ' + APP_BACKUP_LABELS[appId] + '.'); });
+    bRes.addEventListener('click', () => file.click());
+    file.addEventListener('change', () => {
+      const f = file.files && file.files[0]; if (!f) return;
+      if (!window.confirm('Khôi phục sẽ GHI ĐÈ dữ liệu của ' + APP_BACKUP_LABELS[appId] + ' trên máy này bằng dữ liệu trong file (2 app còn lại không bị ảnh hưởng). Tiếp tục?')) { file.value = ''; return; }
+      importApp(appId, f).then((n) => {
+        say(true, '✅ Đã khôi phục ' + n + ' mục dữ liệu. Đang tải lại app...');
+        toast('✅ Đã khôi phục ' + n + ' mục dữ liệu');
+        skipExitPrompt(8000);
+        setTimeout(() => { window.location.reload(); }, 700);
+      }, (e) => { say(false, '⚠️ ' + e.message); }).then(() => { file.value = ''; });
+    });
+  }
+
   // ---------- Đọc toạ độ từ link Google Maps / chữ "lat, lng" ----------
   // Hỗ trợ: "10.7725, 106.6980" | .../@10.77,106.69,17z | ...!3d10.77!4d106.69 | ?q=10.77,106.69 | ll=10.77,106.69
   // KHÔNG hỗ trợ link rút gọn (maps.app.goo.gl / goo.gl/maps): trình duyệt không được phép mở rộng link đó.
@@ -498,7 +595,7 @@
   window.SuperApp = Object.freeze({
     SUITE_NAME, HOME_FILE, APPS, BUILD,
     getApp, enter, lastApp, goHome,
-    store, exportAll, importAll,
+    store, exportAll, importAll, exportApp, importApp, bindAppBackup, skipExitPrompt,
     escapeHTML, safeUrl, toast, download,
     parseLatLngFromText, isShortMapsLink,
     log, logRead, logClear, logText, taxonomy, pagerHtml,
