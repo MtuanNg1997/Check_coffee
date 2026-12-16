@@ -591,6 +591,8 @@ let state = {
       smartQuietCollapsed: false,
       deviceId: '',
       journal: [],           // Chỉ chứa mục còn hạn (now < expiresAtMs)
+      crowdObservations: [], // Quan sát bên ngoài; không tạo check-in/visitStats
+      crowdObsSummary: {}, // Dữ liệu học tổng hợp từ quan sát cũ: { storeId: { name, area, total, last, hours: { 'giờ': { n, sum } } } }
       archive30d: [],        // Lưu an toàn xuống ổ ngay khi quá hạn (now >= expiresAtMs)
       deletedIds: {},        // { [id]: deletedAtMs } -> Chống hồi sinh mục đã xóa khi nạp file cũ
       visitStats: {},        // { [storeId]: { count, lastVisitMs } } -> Giữ trọn đời nếu chọn
@@ -5512,13 +5514,29 @@ function classifyStoreCluster(store) {
       const scoreMap = { 'Vắng khách': 26, 'Vừa phải': 56, 'Rất đông': 86 };
       const allLogs = [
         ...(Array.isArray(state.journal) ? state.journal : []),
-        ...(Array.isArray(state.archive30d) ? state.archive30d : [])
+        ...(Array.isArray(state.archive30d) ? state.archive30d : []),
+        // Quan sát bên ngoài được dùng để hiệu chỉnh biểu đồ nhưng không phải check-in.
+        ...(Array.isArray(state.crowdObservations) ? state.crowdObservations : [])
       ];
-      if (!allLogs.length) return { offset: 0, sampleCount: 0 };
+      const obsSummaryRec = (state.crowdObsSummary && state.crowdObsSummary[storeId] && state.crowdObsSummary[storeId].hours) || null;
+      if (!allLogs.length && !obsSummaryRec) return { offset: 0, sampleCount: 0 };
 
       let weightedSum = 0;
       let totalWeight = 0;
       let sampleCount = 0;
+
+      // Quan sát cũ đã được tổng hợp (không còn bản ghi thô): cộng lại đúng công thức trọng số như bản ghi thô.
+      if (obsSummaryRec) {
+        for (const hKey of Object.keys(obsSummaryRec)) {
+          const cell = obsSummaryRec[hKey];
+          const diffH = Math.abs(Number(hKey) - hourInt);
+          if (!cell || !(cell.n > 0) || !Number.isFinite(diffH) || diffH > 1) continue;
+          const w = diffH === 0 ? 1.0 : 0.45;
+          weightedSum += (cell.sum - 55 * cell.n) * 0.38 * w;
+          totalWeight += w * cell.n;
+          sampleCount += cell.n;
+        }
+      }
 
       for (const log of allLogs) {
         if (!log || log.storeId !== storeId) continue;
@@ -6812,7 +6830,7 @@ function buildShopeeFoodUrl(store) {
             </div>
             <div class="text-hl-brown/80 flex items-center justify-between gap-2 flex-wrap">
               <span>So với TB cụm (${liveEval.expectedBaseline}%): <b>${deltaSign}</b> • Nhịp: <b>${liveEval.dayPartLabel}</b></span>
-              ${liveEval.calibSamples > 0 ? `<span class="text-purple-700 font-bold">✓ Đã học ${liveEval.calibSamples} check-in${formatLastSeenLabel(store.id) ? ' - ' + escapeHTML(formatLastSeenLabel(store.id)) : ''}</span>` : ''}
+              ${liveEval.calibSamples > 0 ? `<span class="text-purple-700 font-bold">✓ Đã học ${liveEval.calibSamples} mẫu thực tế${formatLastSeenLabel(store.id) ? ' - ' + escapeHTML(formatLastSeenLabel(store.id)) : ''}</span>` : ''}
             </div>
             ${liveEval.ceilingTriggered ? `<div class="text-red-700 font-bold">⚠️ Trần vận hành quầy pha chế: Đơn App cao làm tốc độ ra món chậm, ghế luân chuyển lâu hơn.</div>` : ''}
             ${liveEval.anomalyType !== 'NONE' ? `<div class="font-extrabold ${liveEval.anomalyType === 'SURGE' ? 'text-orange-700' : 'text-teal-700'}">${escapeHTML(liveEval.anomalyLabel)}</div>` : ''}
@@ -6883,6 +6901,135 @@ function buildShopeeFoodUrl(store) {
       document.getElementById('checkoutDateTime').value = '';
       document.getElementById('checkinNote').value = '';
       document.getElementById('checkinModal').classList.remove('hidden');
+    }
+
+    // ==================== QUAN SÁT ĐỘ ĐÔNG THỰC TẾ (KHÔNG CHECK-IN) ====================
+    function openCrowdObservationModal(storeId) {
+      const id = storeId || state.activeModalStoreId;
+      const store = getEnrichedStores().find(s => s.id === id);
+      if (!store) { showToast('Không tìm thấy quán để ghi nhận độ đông.'); return; }
+      state.activeModalStoreId = id;
+      const nameEl = document.getElementById('crowdObservationStoreName');
+      const timeEl = document.getElementById('crowdObservationDateTime');
+      const crowdEl = document.getElementById('crowdObservationActual');
+      const noteEl = document.getElementById('crowdObservationNote');
+      if (nameEl) nameEl.textContent = store.name + (store.area ? ' • ' + store.area : '');
+      if (timeEl) timeEl.value = getLocalDateTimeInputString();
+      if (crowdEl) crowdEl.value = 'Vừa phải';
+      if (noteEl) noteEl.value = '';
+      closeModal('detailModal');
+      document.getElementById('crowdObservationModal').classList.remove('hidden');
+      opsLogAction('openCrowdObservationModal', { storeId: id });
+    }
+
+    // ---- Giải phóng bộ nhớ quan sát: giữ OBS_KEEP_RECENT bản ghi gần nhất, gộp phần cũ vào dữ liệu học gọn nhẹ ----
+    const OBS_KEEP_RECENT = 100;
+    const OBS_SCORE_MAP = { 'Vắng khách': 26, 'Vừa phải': 56, 'Rất đông': 86 };
+
+    function getCrowdObsStorageBytes() {
+      try {
+        const a = window.localStorage.getItem(STORAGE_KEYS.CROWD_OBSERVATIONS) || '';
+        const b = window.localStorage.getItem(STORAGE_KEYS.CROWD_OBS_SUMMARY) || '';
+        return (a.length + b.length) * 2; // localStorage tính theo UTF-16
+      } catch (e) { return 0; }
+    }
+
+    // Trả về { moved, freedBytes, ok }. Chỉ xóa bản ghi thô SAU KHI dữ liệu tổng hợp đã lưu và đọc lại thành công.
+    function compactCrowdObservations(keepRecent) {
+      const keep = Number.isFinite(keepRecent) ? Math.max(0, keepRecent) : OBS_KEEP_RECENT;
+      const raw = Array.isArray(state.crowdObservations) ? state.crowdObservations : [];
+      if (raw.length <= keep) return { moved: 0, freedBytes: 0, ok: true };
+      const beforeBytes = getCrowdObsStorageBytes();
+      const sorted = raw.slice().sort((a, b) => Number(b.observedAtMs || b.checkinAtMs) - Number(a.observedAtMs || a.checkinAtMs));
+      const keepList = sorted.slice(0, keep);
+      const oldList = sorted.slice(keep);
+      const summary = JSON.parse(JSON.stringify(state.crowdObsSummary || {}));
+      for (const o of oldList) {
+        const score = OBS_SCORE_MAP[o.crowdActual];
+        const ms = Number(o.observedAtMs || o.checkinAtMs);
+        if (typeof score !== 'number' || !Number.isFinite(ms) || !o.storeId) continue;
+        const hour = new Date(ms).getHours();
+        const rec = summary[o.storeId] || (summary[o.storeId] = { name: o.storeName || '', area: o.storeArea || '', total: 0, last: 0, hours: {} });
+        const cell = rec.hours[hour] || (rec.hours[hour] = { n: 0, sum: 0 });
+        cell.n += 1; cell.sum += score; rec.total += 1;
+        if (ms > rec.last) rec.last = ms;
+        if (o.storeName) { rec.name = o.storeName; rec.area = o.storeArea || rec.area; }
+      }
+      const prevSummaryJson = window.localStorage.getItem(STORAGE_KEYS.CROWD_OBS_SUMMARY);
+      if (!safeSaveJSON(STORAGE_KEYS.CROWD_OBS_SUMMARY, summary)) return { moved: 0, freedBytes: 0, ok: false };
+      let verified = false;
+      try { verified = window.localStorage.getItem(STORAGE_KEYS.CROWD_OBS_SUMMARY) === JSON.stringify(summary); } catch (e) {}
+      if (!verified) {
+        try { if (prevSummaryJson === null) window.localStorage.removeItem(STORAGE_KEYS.CROWD_OBS_SUMMARY); else window.localStorage.setItem(STORAGE_KEYS.CROWD_OBS_SUMMARY, prevSummaryJson); } catch (e) {}
+        return { moved: 0, freedBytes: 0, ok: false };
+      }
+      if (!safeSaveJSON(STORAGE_KEYS.CROWD_OBSERVATIONS, keepList)) return { moved: 0, freedBytes: 0, ok: false };
+      state.crowdObsSummary = summary;
+      state.crowdObservations = keepList;
+      const freed = Math.max(0, beforeBytes - getCrowdObsStorageBytes());
+      opsLogAction('compactCrowdObservations', { moved: oldList.length, kept: keepList.length, stores: Object.keys(summary).length, freedBytes: freed });
+      return { moved: oldList.length, freedBytes: freed, ok: true };
+    }
+
+    function updateCrowdObsMemoryStatus() {
+      const el = document.getElementById('crowdObsMemoryStatus');
+      if (!el) return;
+      const rawN = (state.crowdObservations || []).length;
+      const sumStores = Object.keys(state.crowdObsSummary || {}).length;
+      const kb = (getCrowdObsStorageBytes() / 1024).toFixed(1);
+      el.textContent = `Quan sát ngoại quan: ${rawN} bản ghi gần nhất • ${sumStores} quán đã học tổng hợp • chiếm khoảng ${kb} KB`;
+    }
+
+    function runCrowdObsCompactManual() {
+      const rawN = (state.crowdObservations || []).length;
+      if (rawN <= OBS_KEEP_RECENT) {
+        showToast(`Chỉ có ${rawN} quan sát (≤ ${OBS_KEEP_RECENT}) — chưa cần giải phóng.`);
+        updateCrowdObsMemoryStatus();
+        return;
+      }
+      if (!window.confirm(`Giữ ${OBS_KEEP_RECENT} quan sát gần nhất và gộp ${rawN - OBS_KEEP_RECENT} quan sát cũ thành dữ liệu học gọn nhẹ?\n\nDự báo độ đông vẫn dùng dữ liệu đã học. Không tạo check-in, không ảnh hưởng nhật ký.`)) return;
+      const r = compactCrowdObservations(OBS_KEEP_RECENT);
+      if (r.ok) {
+        renderStoreList();
+        showToast(`Đã gộp ${r.moved} quan sát cũ, giải phóng khoảng ${(r.freedBytes / 1024).toFixed(1)} KB.`);
+      } else {
+        showToast('Chưa giải phóng được: lưu dữ liệu tổng hợp thất bại, bản ghi cũ vẫn được giữ nguyên.');
+      }
+      updateCrowdObsMemoryStatus();
+    }
+
+    function saveCrowdObservation(event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      const storeId = state.activeModalStoreId;
+      const store = getEnrichedStores().find(s => s.id === storeId);
+      if (!store) { showToast('Không tìm thấy quán; chưa lưu quan sát.'); return; }
+      const rawDate = document.getElementById('crowdObservationDateTime')?.value || '';
+      const observedAtMs = rawDate && !Number.isNaN(Date.parse(rawDate)) ? Date.parse(rawDate) : Date.now();
+      const crowdActual = document.getElementById('crowdObservationActual')?.value || '';
+      if (!['Vắng khách', 'Vừa phải', 'Rất đông'].includes(crowdActual)) {
+        showToast('Vui lòng chọn mức độ đông thực tế.'); return;
+      }
+      const note = (document.getElementById('crowdObservationNote')?.value || '').trim();
+      const entry = {
+        id: 'obs_' + observedAtMs + '_' + Math.random().toString(36).slice(2, 7),
+        storeId: store.id, storeName: store.name, storeArea: store.area,
+        observedAtMs, checkinAtMs: observedAtMs, crowdActual, note,
+        source: 'outside_observation'
+      };
+      if (!Array.isArray(state.crowdObservations)) state.crowdObservations = [];
+      state.crowdObservations.unshift(entry);
+      if (state.crowdObservations.length > 2000) state.crowdObservations.length = 2000;
+      safeSaveJSON(STORAGE_KEYS.CROWD_OBSERVATIONS, state.crowdObservations);
+      // Tự giải phóng bộ nhớ: vượt 100 bản ghi thì gộp phần cũ vào dữ liệu học gọn nhẹ (lỗi sẽ không làm mất bản ghi).
+      if (state.crowdObservations.length > OBS_KEEP_RECENT) {
+        try { compactCrowdObservations(OBS_KEEP_RECENT); } catch (e) { opsLog('error', 'QUAN-SAT', 'Lỗi gộp quan sát cũ', String(e && e.message)); }
+      }
+      updateCrowdObsMemoryStatus();
+      opsLogAction('saveCrowdObservation', { storeId: store.id, crowdActual, observedAtMs, count: state.crowdObservations.length });
+      closeModal('crowdObservationModal');
+      renderStoreList();
+      showToast('Đã học độ đông từ quan sát bên ngoài — không tạo check-in.');
+      openStoreDetailModal(store.id);
     }
 
     function saveCheckinEntry(event) {
@@ -7580,7 +7727,7 @@ function buildShopeeFoodUrl(store) {
         el.classList.toggle('font-medium', key !== tabName);
       });
       if (tabName === 'journal') { renderJournalList(); renderRetentionUI(); }
-      else if (tabName === 'settings') { renderHiddenStoresCard(); updateDataJsStatusUi(); }
+      else if (tabName === 'settings') { renderHiddenStoresCard(); updateDataJsStatusUi(); updateCrowdObsMemoryStatus(); }
       else if (tabName === 'explore') centerStorePageStrips();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -8417,6 +8564,16 @@ startRealtimeClock();
 
       const rawJournal = safeLoadJSON(STORAGE_KEYS.JOURNAL, []);
       const rawArchive = safeLoadJSON(STORAGE_KEYS.ARCHIVE_30D, []);
+      const rawCrowdObservations = safeLoadJSON(STORAGE_KEYS.CROWD_OBSERVATIONS, []);
+      state.crowdObservations = Array.isArray(rawCrowdObservations)
+        ? rawCrowdObservations.filter(x => x && typeof x.storeId === 'string' && ['Vắng khách', 'Vừa phải', 'Rất đông'].includes(x.crowdActual) && Number.isFinite(Number(x.observedAtMs || x.checkinAtMs)))
+        : [];
+      const rawObsSummary = safeLoadJSON(STORAGE_KEYS.CROWD_OBS_SUMMARY, {});
+      state.crowdObsSummary = (rawObsSummary && typeof rawObsSummary === 'object' && !Array.isArray(rawObsSummary)) ? rawObsSummary : {};
+      // Dữ liệu cũ (tối đa 2.000 bản ghi) được gộp một lần khi mở app để giải phóng bộ nhớ.
+      if (state.crowdObservations.length > OBS_KEEP_RECENT) {
+        try { compactCrowdObservations(OBS_KEEP_RECENT); } catch (e) { opsLog('error', 'QUAN-SAT', 'Lỗi gộp quan sát khi mở app', String(e && e.message)); }
+      }
       state.deletedIds = safeLoadJSON(STORAGE_KEYS.DELETED_IDS, {});
       state.visitStats = safeLoadJSON(STORAGE_KEYS.VISIT_STATS, {});
       const rawVisitMode = (window.localStorage.getItem(STORAGE_KEYS.VISIT_BADGE_MODE) || '').replace(/^"+|"+$/g, '');
@@ -8495,6 +8652,7 @@ startRealtimeClock();
       renderRetentionUI();
       renderHiddenStoresCard();
       updateDataJsStatusUi();
+      updateCrowdObsMemoryStatus();
       applyRestoredView();
       // Tự động nhận diện các quán đã được bạn dán/sửa tọa độ thủ công trước đó (geoSource === 'manual') để đánh dấu xác thực, không báo sai lặp lại
       let autoVerifiedCount = 0;

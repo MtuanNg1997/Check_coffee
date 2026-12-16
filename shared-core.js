@@ -403,6 +403,24 @@
     const newsCustom = safeParseArr('sa_news_customSources');
     const newsLater = safeParseArr('sa_news_later');
 
+    // [MỚI] Chỉ để HIỂN THỊ: quán đã học độ đông thực tế + dung lượng nhật ký Coffee (không cảnh báo ngưỡng)
+    const lsBytesOf = (k) => { try { const v = window.localStorage.getItem(k); return v === null ? 0 : (k.length + v.length) * 2; } catch (e) { return 0; } };
+    const crowdLevels = ['Vắng khách', 'Vừa phải', 'Rất đông'];
+    const archive30d = safeParseArr('hl_tracker_archive_30d_v1');
+    const crowdObsRaw = safeParseArr('ct_crowd_observations_v1');
+    const crowdObsSum = safeParseObj('ct_crowd_obs_summary_v1');
+    const learnedFromCheckin = new Set();
+    const learnedFromObs = new Set();
+    coffeeJournal.concat(archive30d).forEach((x) => { if (x && typeof x.storeId === 'string' && crowdLevels.indexOf(x.crowdActual) >= 0) learnedFromCheckin.add(x.storeId); });
+    crowdObsRaw.forEach((x) => { if (x && typeof x.storeId === 'string' && crowdLevels.indexOf(x.crowdActual) >= 0) learnedFromObs.add(x.storeId); });
+    Object.keys(crowdObsSum).forEach((id) => { if (crowdObsSum[id] && crowdObsSum[id].total > 0) learnedFromObs.add(id); });
+    const learnedAll = new Set();
+    learnedFromCheckin.forEach((id) => learnedAll.add(id));
+    learnedFromObs.forEach((id) => learnedAll.add(id));
+    const learnBytes = lsBytesOf('ct_crowd_observations_v1') + lsBytesOf('ct_crowd_obs_summary_v1');
+    const journalBytes = lsBytesOf('hl_tracker_journal_v1') + lsBytesOf('hl_tracker_archive_30d_v1');
+    const pctOfQuota = (b) => Number(Math.min(100, (b / quotaBytes) * 100).toFixed(2));
+
     const freeBytes = Math.max(0, quotaBytes - usedBytes);
     const usedPercent = Math.min(100, (usedBytes / quotaBytes) * 100);
     const freePercent = Math.max(0, 100 - usedPercent);
@@ -420,6 +438,19 @@
       usedPercent: Number(usedPercent.toFixed(1)),
       freePercent: Number(freePercent.toFixed(1)),
       isOverSafeLimit: usedBytes >= safeBytes,
+      coffeeLearn: {
+        storesLearned: learnedAll.size,
+        storesFromCheckin: learnedFromCheckin.size,
+        storesFromObservation: learnedFromObs.size,
+        learnBytes,
+        learnKB: Number((learnBytes / 1024).toFixed(1)),
+        learnPercent: pctOfQuota(learnBytes),
+        journalCount: coffeeJournal.length,
+        archiveCount: archive30d.length,
+        journalBytes,
+        journalKB: Number((journalBytes / 1024).toFixed(1)),
+        journalPercent: pctOfQuota(journalBytes)
+      },
       breakdown,
       pendingLocal: {
         coffeeStores: coffeeCustom.length,

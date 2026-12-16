@@ -632,6 +632,11 @@
             <span>🧾 Xuất data.js (toàn bộ quán)</span>
           </button>
           <p id="dataJsStatusText" class="text-[11px] text-hl-brown/70 leading-snug">Đang đếm quán...</p>
+          <!-- Giải phóng bộ nhớ quan sát ngoại quan (không tạo check-in, không đụng nhật ký) -->
+          <button type="button" id="btnCrowdObsCompact" onclick="runCrowdObsCompactManual()" class="w-full bg-emerald-100 hover:bg-emerald-200 text-emerald-950 border border-emerald-300 text-xs font-extrabold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform" title="Giữ 100 quan sát gần nhất, gộp quan sát cũ thành dữ liệu học gọn nhẹ để giải phóng bộ nhớ">
+            <span>🧹 Giải phóng bộ nhớ quan sát ngoại quan</span>
+          </button>
+          <p id="crowdObsMemoryStatus" class="text-[11px] text-hl-brown/70 leading-snug">Đang đếm quan sát...</p>
           <!-- Dọn bộ nhớ tạm & nhận dữ liệu mới từ GitHub (giống hệt nút của Đồ ăn ngon / Báo chí) -->
           <button type="button" id="btnCoffeeResetTemp" onclick="openCoffeeResetTempModal()" class="w-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-transform" title="Xóa dữ liệu tạm trên trình duyệt để tải lại dữ liệu gốc mới nhất từ data.js trên GitHub">
             <span>🔄 Dọn bộ nhớ tạm &amp; Nhận dữ liệu mới từ GitHub</span>
@@ -987,9 +992,14 @@
       </a>
     </div>
 
-    <button id="modalBtnCheckin" class="w-full bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3.5 px-3 rounded-2xl flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform">
-      <span>✓ Check-in đã tới</span>
-    </button>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <button id="modalBtnCrowdObserve" type="button" onclick="openCrowdObservationModal()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-3.5 px-3 rounded-2xl flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform">
+        <span>👀 Kiểm tra đông đúc thực tế</span>
+      </button>
+      <button id="modalBtnCheckin" class="w-full bg-hl-red hover:bg-hl-redDark text-white font-bold text-xs py-3.5 px-3 rounded-2xl flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-transform">
+        <span>✓ Check-in đã tới</span>
+      </button>
+    </div>
     </div>
   </div>
 
@@ -1117,6 +1127,42 @@
           <button type="button" onclick="resetStoreSizeOverride()" class="bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-bold text-xs py-3.5 px-3.5 rounded-2xl border border-hl-brown/15 transition-colors">Khôi phục gốc</button>
           <button type="submit" class="flex-1 bg-hl-brown hover:bg-hl-brownLight text-white font-bold text-sm py-3.5 rounded-2xl shadow-md">Lưu quy mô</button>
         </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: QUAN SÁT ĐỘ ĐÔNG THỰC TẾ (KHÔNG PHẢI CHECK-IN) -->
+  <div id="crowdObservationModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto animate-slide-up p-5 space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-extrabold text-hl-brown">👀 Quan sát độ đông thực tế</h3>
+          <p class="text-xs text-hl-brown/70">Đứng ngoài quan sát — không cần vào quán và không tạo check-in.</p>
+        </div>
+        <button type="button" onclick="closeModal('crowdObservationModal')" class="p-2 rounded-full bg-hl-sand text-hl-brown">✕</button>
+      </div>
+      <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+        <p class="text-xs font-extrabold text-emerald-900" id="crowdObservationStoreName">Quán đang chọn</p>
+        <p class="text-[11px] text-emerald-800 mt-1">Quan sát được học theo đúng quán và khung giờ; không tăng số lượt đã tới.</p>
+      </div>
+      <form id="crowdObservationForm" onsubmit="saveCrowdObservation(event)" class="space-y-3">
+        <div>
+          <label for="crowdObservationDateTime" class="block text-xs font-bold text-hl-brown mb-1">Thời điểm quan sát</label>
+          <input id="crowdObservationDateTime" type="datetime-local" required class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm font-medium text-hl-brown">
+        </div>
+        <div>
+          <label for="crowdObservationActual" class="block text-xs font-bold text-hl-brown mb-1">Mức độ đông nhìn thấy từ bên ngoài</label>
+          <select id="crowdObservationActual" required class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-3 text-sm font-semibold text-hl-brown">
+            <option value="Vắng khách">🍃 Vắng khách — ít khách, nhiều bàn trống</option>
+            <option value="Vừa phải" selected>🙂 Vừa phải — có khách, vẫn còn chỗ</option>
+            <option value="Rất đông">🔥 Rất đông — gần kín bàn / có khách chờ</option>
+          </select>
+        </div>
+        <div>
+          <label for="crowdObservationNote" class="block text-xs font-bold text-hl-brown mb-1">Ghi chú (không bắt buộc)</label>
+          <textarea id="crowdObservationNote" rows="2" placeholder="Ví dụ: nhìn từ mặt tiền, tầng trệt gần kín bàn..." class="w-full bg-hl-cream border border-hl-brown/20 rounded-xl px-3 py-2.5 text-sm text-hl-brown"></textarea>
+        </div>
+        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm py-3.5 rounded-xl">Lưu quan sát & học biểu đồ</button>
       </form>
     </div>
   </div>

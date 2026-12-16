@@ -3326,7 +3326,10 @@ const STORAGE_KEYS = {
    
 
       // [MỚI THÊM] Ngăn lưu dữ liệu biểu đồ giờ riêng biệt 7 ngày (Thứ 2 -> Chủ nhật)
-       CROWD_7DAY_PROFILES: 'ct_crowd_7day_profiles_v1'
+       CROWD_7DAY_PROFILES: 'ct_crowd_7day_profiles_v1',
+       CROWD_OBSERVATIONS: 'ct_crowd_observations_v1',
+       // [MỚI] Dữ liệu học gọn nhẹ (theo quán + khung giờ) tổng hợp từ các quan sát ngoại quan cũ để giải phóng bộ nhớ
+       CROWD_OBS_SUMMARY: 'ct_crowd_obs_summary_v1'
     
     };
 

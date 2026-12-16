@@ -91,6 +91,13 @@
     .local-tags { display: flex; flex-wrap: wrap; gap: 6px; }
     .local-tag { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9999px; background: var(--sand); color: var(--brown); }
     .local-tag.active { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    /* [MỚI] Hai thanh chỉ hiển thị: quán đã học độ đông thực tế & nhật ký Coffee (không có ngưỡng cảnh báo) */
+    .mem-box { margin-top: 10px; background: #fff; border: 1px solid rgba(83,56,44,.14); border-radius: 18px; padding: 14px; }
+    .mem-box h2 { margin: 0 0 6px; font-size: 13px; font-weight: 800; color: var(--brown); }
+    .mem-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; color: var(--brown); }
+    .mem-bar-wrap { height: 10px; background: var(--sand); border-radius: 9999px; overflow: hidden; margin: 6px 0; }
+    .mem-bar-fill { height: 100%; border-radius: 9999px; transition: width .25s ease; }
+    .mem-note { font-size: 11px; font-weight: 600; color: var(--ink); opacity: .8; line-height: 1.4; }
     /* Trang nhật ký */
     #logPage { position: fixed; inset: 0; z-index: 50; background: var(--cream); overflow-y: auto; display: none; }
     #logPage.open { display: block; }
@@ -180,6 +187,27 @@
         <div class="local-pending-title" id="localPendingTitle">Dữ liệu đang lưu trên local (0)</div>
         <div class="local-tags" id="localPendingTags"></div>
       </div>
+    </section>
+
+    <!-- [MỚI] Thanh hiển thị riêng, nằm dưới khung Bộ nhớ LocalStorage — chỉ hiển thị, không cảnh báo -->
+    <section class="mem-box" aria-labelledby="learnTitle">
+      <h2 id="learnTitle">☕ Quán đã học độ đông thực tế (0 quán)</h2>
+      <div class="mem-meta">
+        <span id="learnUsedText">Chiếm: 0.0 KB (0%)</span>
+        <span id="learnSplitText">Check-in: 0 • Quan sát ngoại quan: 0</span>
+      </div>
+      <div class="mem-bar-wrap"><div id="learnBarFill" class="mem-bar-fill" style="width:0%;background:#0d9488"></div></div>
+      <div class="mem-note">Dung lượng của quan sát ngoại quan (bản ghi gần nhất + dữ liệu học tổng hợp). Chỉ hiển thị, không ảnh hưởng ngưỡng an toàn.</div>
+    </section>
+
+    <section class="mem-box" aria-labelledby="journalMemTitle">
+      <h2 id="journalMemTitle">📝 Nhật ký quán Coffee (0 lượt)</h2>
+      <div class="mem-meta">
+        <span id="journalMemUsedText">Chiếm: 0.0 KB (0%)</span>
+        <span id="journalMemSplitText">Nhật ký: 0 • Ô lưu trữ: 0</span>
+      </div>
+      <div class="mem-bar-wrap"><div id="journalMemBarFill" class="mem-bar-fill" style="width:0%;background:#6366f1"></div></div>
+      <div class="mem-note">Dung lượng nhật ký check-in và ô lưu trữ đáo hạn, tính trên 5.00 MB LocalStorage. Chỉ hiển thị.</div>
     </section>
 
     <section class="panel" id="backupPanel" aria-labelledby="bkTitle">
@@ -518,6 +546,21 @@ window.GQVer = (() => {
           badge.textContent = st.isOverSafeLimit ? ('⚠️ Vượt 60% (' + st.usedPercent + '%)') : ('An toàn • Trống ' + st.freePercent + '%');
         }
         if (warn) warn.classList.toggle('show', !!st.isOverSafeLimit);
+
+        // [MỚI] Hai thanh riêng: quán đã học + nhật ký Coffee (chỉ hiển thị)
+        var cl = st.coffeeLearn;
+        if (cl) {
+          var setTxt = function (id, t) { var el = document.getElementById(id); if (el) el.textContent = t; };
+          var setBar = function (id, pct) { var el = document.getElementById(id); if (el) el.style.width = (pct > 0 ? Math.max(1.5, Math.min(100, pct)) : 0) + '%'; };
+          setTxt('learnTitle', '☕ Quán đã học độ đông thực tế (' + cl.storesLearned + ' quán)');
+          setTxt('learnUsedText', 'Chiếm: ' + cl.learnKB + ' KB (' + cl.learnPercent + '%)');
+          setTxt('learnSplitText', 'Check-in: ' + cl.storesFromCheckin + ' • Quan sát ngoại quan: ' + cl.storesFromObservation);
+          setBar('learnBarFill', cl.learnPercent);
+          setTxt('journalMemTitle', '📝 Nhật ký quán Coffee (' + cl.journalCount + ' lượt)');
+          setTxt('journalMemUsedText', 'Chiếm: ' + cl.journalKB + ' KB (' + cl.journalPercent + '%)');
+          setTxt('journalMemSplitText', 'Nhật ký: ' + cl.journalCount + ' • Ô lưu trữ: ' + cl.archiveCount);
+          setBar('journalMemBarFill', cl.journalPercent);
+        }
 
         var p = st.pendingLocal;
         if (pTitle) pTitle.textContent = 'Dữ liệu đang lưu trên local (' + p.totalPendingExports + ')';
