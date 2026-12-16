@@ -992,6 +992,21 @@ let state = {
       return ms > 0 ? `last seen ${formatDateShortInTz(ms, DEFAULT_TZ)}` : '';
     }
 
+    // Nhãn "✓ Đã đi Nx - last seen dd/mm/yyyy" trong header cửa sổ Biểu đồ giờ - dùng ĐÚNG nguồn số liệu & định dạng như thẻ quán bên ngoài.
+    function renderModalVisitBadge(storeId) {
+      const badgeEl = document.getElementById('modalVisitBadge');
+      if (!badgeEl) return;
+      const visitCount = getStoreVisitCount(storeId);
+      if (visitCount > 0) {
+        const lastSeen = formatLastSeenLabel(storeId);
+        badgeEl.textContent = `✓ Đã đi ${visitCount}x${lastSeen ? ' - ' + lastSeen : ''}`;
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.textContent = '';
+        badgeEl.classList.add('hidden');
+      }
+    }
+
     function toggleVisitedFilter() {
       resetStorePage();
       state.visitedFilter = !state.visitedFilter;
@@ -6610,6 +6625,7 @@ function buildShopeeFoodUrl(store) {
       modalAreaEl.classList.add('cursor-pointer');
       modalAreaEl.onclick = (e) => { closeModal('detailModal'); openEditStoreAreaModal(e, store.id); };
       document.getElementById('modalStoreBrand').textContent = `Ô thương hiệu: ${store.brand}`;
+      renderModalVisitBadge(store.id);
       document.getElementById('modalStoreName').textContent = store.name;
       document.getElementById('modalStoreAddress').textContent = store.address;
       document.getElementById('modalStoreHours').textContent = store.hoursText;
