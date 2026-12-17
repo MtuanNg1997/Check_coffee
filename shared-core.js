@@ -606,20 +606,23 @@
   // Nhật ký là vòng đệm tối đa 500 dòng nên không thể phình to; muốn xóa thì dùng nút "🗑 Xóa" trong trang Nhật ký.
   const KEEP_SYSTEM_KEYS = ['sa_log_v1', 'ct_ops_log_v1', 'sa_food_ops_log_v1', 'sa_news_ops_log_v1', 'ct_device_id_v2'];
   const KEEP_COFFEE_GROUP_KEYS = ['ct_custom_groups_v1', 'ct_store_brands_v1'];
-  function clearAllAppData(keepCoffeeJournal, keepCoffeeGroups) {
+  // keepCoffeeLearned (mặc định true): GIỮ LẠI dữ liệu học độ đông từ quan sát ngoại quan (bản ghi gần nhất + dữ liệu tổng hợp).
+  const KEEP_COFFEE_LEARN_KEYS = ['ct_crowd_observations_v1', 'ct_crowd_obs_summary_v1'];
+  function clearAllAppData(keepCoffeeJournal, keepCoffeeGroups, keepCoffeeLearned) {
     const keep = keepCoffeeJournal !== false;
     const keepGroups = keepCoffeeGroups !== false;
+    const keepLearned = keepCoffeeLearned !== false;
     let n = 0;
     try {
       const keys = [];
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i);
-        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_')) && !KEEP_SYSTEM_KEYS.includes(k) && !(keep && KEEP_JOURNAL_KEYS.includes(k)) && !(keepGroups && KEEP_COFFEE_GROUP_KEYS.includes(k))) keys.push(k);
+        if (k && (k.startsWith('ct_') || k.startsWith('hl_tracker_') || k.startsWith('sa_')) && !KEEP_SYSTEM_KEYS.includes(k) && !(keep && KEEP_JOURNAL_KEYS.includes(k)) && !(keepGroups && KEEP_COFFEE_GROUP_KEYS.includes(k)) && !(keepLearned && KEEP_COFFEE_LEARN_KEYS.includes(k))) keys.push(k);
       }
       keys.forEach(k => { try { window.localStorage.removeItem(k); n++; } catch (e) {} });
     } catch (e) {}
     exitSkipUntil = Date.now() + 5000;   // tải lại trang không bị hỏi "rời trang?"
-    log('warn', 'RESET-ALL', 'Dọn TẤT CẢ bộ nhớ tạm của 3 app & nhận dữ liệu mới từ GitHub', 'so key da xoa=' + n + (keep ? ' (giu nhat ky coffee)' : ' (xoa ca nhat ky coffee)') + (keepGroups ? ' (giu nhom coffee)' : ' (xoa nhom coffee)'));
+    log('warn', 'RESET-ALL', 'Dọn TẤT CẢ bộ nhớ tạm của 3 app & nhận dữ liệu mới từ GitHub', 'so key da xoa=' + n + (keep ? ' (giu nhat ky coffee)' : ' (xoa ca nhat ky coffee)') + (keepGroups ? ' (giu nhom coffee)' : ' (xoa nhom coffee)') + (keepLearned ? ' (giu du lieu hoc ngoai quan)' : ' (xoa du lieu hoc ngoai quan)'));
     return n;
   }
 
