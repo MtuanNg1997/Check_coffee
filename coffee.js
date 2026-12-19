@@ -6499,7 +6499,7 @@ function classifyStoreCluster(store) {
             ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
             : 'bg-hl-cream text-hl-brown/80 border-hl-brown/15');
         return `
-          <article class="bg-white rounded-2xl p-4 border overflow-hidden min-w-0 ${isPinned(store.id) ? 'border-yellow-400 ring-1 ring-yellow-300' : (store.crowdInfo.isHighlands && store.crowdInfo.avgNext2h <= 50 && store.crowdInfo.status !== 'closed' ? 'border-emerald-300' : 'border-hl-brown/10')} shadow-sm space-y-3 transition-all">
+          <article data-store-id="${escapeHTML(store.id)}" class="bg-white rounded-2xl p-4 border overflow-hidden min-w-0 ${isPinned(store.id) ? 'border-yellow-400 ring-1 ring-yellow-300' : (store.crowdInfo.isHighlands && store.crowdInfo.avgNext2h <= 50 && store.crowdInfo.status !== 'closed' ? 'border-emerald-300' : 'border-hl-brown/10')} shadow-sm space-y-3 transition-all">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${store.crowdInfo.isHighlands ? 'bg-hl-red text-white' : 'bg-hl-brown/10 text-hl-brown'}">${escapeHTML(store.brand)}</span>
@@ -6626,6 +6626,12 @@ function buildShopeeFoodUrl(store) {
       modalAreaEl.onclick = (e) => { closeModal('detailModal'); openEditStoreAreaModal(e, store.id); };
       document.getElementById('modalStoreBrand').textContent = `Ô thương hiệu: ${store.brand}`;
       renderModalVisitBadge(store.id);
+      // [MỚI] Nút Lịch trong Biểu đồ giờ: chép đúng chữ ngày/tháng/năm từ nút Lịch ở header (tự cập nhật mỗi giây ở updateRealtimeClock)
+      try {
+        const hdrCalTxt = document.getElementById('headerCalendarText');
+        const mdlCalTxt = document.getElementById('modalCalendarText');
+        if (hdrCalTxt && mdlCalTxt && hdrCalTxt.textContent) mdlCalTxt.textContent = hdrCalTxt.textContent;
+      } catch (e) {}
       document.getElementById('modalStoreName').textContent = store.name;
       document.getElementById('modalStoreAddress').textContent = store.address;
       document.getElementById('modalStoreHours').textContent = store.hoursText;
@@ -6702,6 +6708,28 @@ function buildShopeeFoodUrl(store) {
       document.getElementById('btnEditSocketModal').onclick = () => { closeModal('detailModal'); openSocketEditModal(store.id); };
       renderModalCrowdChart();
       document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    // [MỚI] Nút mũi tên lùi (←) ở cuối Biểu đồ giờ: đóng cửa sổ và lùi về đúng thẻ quán vừa mở biểu đồ giờ
+    function backFromDetailModal() {
+      const storeId = state.activeModalStoreId;
+      closeModal('detailModal');
+      if (!storeId) return;
+      setTimeout(() => {
+        try {
+          const cards = document.querySelectorAll('[data-store-id]');
+          let card = null;
+          for (let i = 0; i < cards.length; i++) { if (cards[i].getAttribute('data-store-id') === String(storeId)) { card = cards[i]; break; } }
+          if (!card) return; // quán không nằm trong danh sách đang hiển thị -> chỉ đóng cửa sổ
+          const r = card.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > window.innerHeight) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          // Nháy viền nhẹ để nhìn thấy quán vừa xem
+          const oldShadow = card.style.boxShadow;
+          card.style.transition = 'box-shadow 0.3s';
+          card.style.boxShadow = '0 0 0 3px rgba(56,189,248,0.85)';
+          setTimeout(() => { card.style.boxShadow = oldShadow; }, 1600);
+        } catch (e) {}
+      }, 50);
     }
 
     // ==================== v52: KM + CÁC TUYẾN TRONG MODAL BIỂU ĐỒ GIỜ ====================
@@ -8076,6 +8104,21 @@ function buildShopeeFoodUrl(store) {
       renderYearCalendarGrid(calendarViewingYear);
       const modal = document.getElementById('yearCalendarModal');
       if (modal) modal.classList.remove('hidden');
+      // [MỚI] Mở lịch lên là tự cuộn tới tháng/ngày hiện tại (làm sau khi hiện modal để đo đúng chiều cao)
+      scrollCalendarToToday();
+      requestAnimationFrame(scrollCalendarToToday);
+    }
+
+    // [MỚI] Cuộn khung lịch để tháng hiện tại nằm giữa màn hình (chỉ khi đang xem đúng năm hiện tại)
+    function scrollCalendarToToday() {
+      try {
+        const grid = document.getElementById('yearCalendarGrid');
+        const monthEl = document.getElementById('calMonth_' + new Date().getMonth());
+        if (!grid || !monthEl || calendarViewingYear !== new Date().getFullYear()) return;
+        const gr = grid.getBoundingClientRect();
+        const mr = monthEl.getBoundingClientRect();
+        grid.scrollTop += (mr.top - gr.top) - Math.max(0, (grid.clientHeight - mr.height) / 2);
+      } catch (e) {}
     }
 
     // 2. Chuyển năm trước / năm sau trong cửa sổ tra cứu lịch
@@ -8088,6 +8131,7 @@ function buildShopeeFoodUrl(store) {
     function resetCalendarToTodayYear() {
       calendarViewingYear = new Date().getFullYear();
       renderYearCalendarGrid(calendarViewingYear);
+      scrollCalendarToToday(); // [MỚI] bấm "Hôm nay" cũng cuộn tới tháng hiện tại
     }
 
     // 4. Vẽ lưới 12 tháng (Tháng 1 -> Tháng 12) giống lịch hệ thống
@@ -8141,7 +8185,7 @@ function buildShopeeFoodUrl(store) {
 
         const isCurrentMonth = (year === todayY && m === todayM);
         html += `
-          <div class="bg-[#222222] rounded-xl p-2.5 border ${isCurrentMonth ? 'border-sky-500/60' : 'border-white/10'}">
+          <div id="calMonth_${m}" class="bg-[#222222] rounded-xl p-2.5 border ${isCurrentMonth ? 'border-sky-500/60' : 'border-white/10'}">
             <div class="text-xs font-extrabold ${isCurrentMonth ? 'text-sky-400' : 'text-gray-200'} mb-2 px-1">
               ${monthNames[m]}
             </div>
@@ -8188,6 +8232,11 @@ function updateRealtimeClock() {
     const calTextEl = document.getElementById('headerCalendarText');
     if (calTextEl) {
       calTextEl.textContent = dateString;
+    }
+    // [MỚI] Nút Lịch trong cửa sổ Biểu đồ giờ hiện cùng chữ ngày/tháng/năm như header
+    const modalCalTextEl = document.getElementById('modalCalendarText');
+    if (modalCalTextEl) {
+      modalCalTextEl.textContent = dateString;
     }
 
     // 3. Tự động làm mới độ đông quán khi bước sang phút mới (nếu người dùng không khóa giờ giả lập)

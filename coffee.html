@@ -870,6 +870,12 @@
             <span id="modalStoreArea" class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-hl-red/10 text-hl-red"></span>
             <span id="modalStoreBrand" class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-hl-sand text-hl-brown"></span>
             <span id="modalVisitBadge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800"></span>
+            <!-- [MỚI] Nút Lịch (giống Lịch ở header) đặt cạnh "Đã đi - last seen" để so ngày -->
+            <button type="button" id="modalCalendarBadge" onclick="openYearCalendarModal()" title="Bấm để xem lịch các tháng trong năm (so với last seen)" class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-100 bg-hl-brown hover:bg-hl-brown/85 active:scale-95 transition-all border border-hl-brown/30 px-2 py-0.5 rounded-md tabular-nums cursor-pointer">
+              <span>📅</span>
+              <span id="modalCalendarText">Lịch</span>
+              <span class="text-[9px] opacity-80">▼</span>
+            </button>
           </div>
           <div class="flex items-center gap-2 mt-1 flex-wrap">
             <h3 id="modalStoreName" class="text-lg font-extrabold text-hl-brown leading-snug"></h3>
@@ -1001,6 +1007,11 @@
         <span>✓ Check-in đã tới</span>
       </button>
     </div>
+    <!-- [MỚI] Nút thoát ở cuối Biểu đồ giờ: mũi tên lùi (←) về đúng quán đã mở biểu đồ giờ -->
+    <button type="button" id="modalBtnBackToStore" onclick="backFromDetailModal()" title="Thoát biểu đồ giờ và lùi về quán này" class="w-full bg-hl-sand hover:bg-hl-brown/15 text-hl-brown font-extrabold text-sm py-3 px-3 rounded-2xl flex items-center justify-center gap-2 border border-hl-brown/20 active:scale-95 transition-transform">
+      <span class="text-lg leading-none">←</span>
+      <span>Thoát</span>
+    </button>
     </div>
   </div>
 
